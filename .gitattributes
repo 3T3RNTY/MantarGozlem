@@ -1,0 +1,33 @@
+# Normalise line endings: LF in the repo, native on checkout.
+* text=auto
+
+# Always LF (scripts and sources run on any OS / in CI)
+*.sh text eol=lf
+*.py text eol=lf
+*.toml text eol=lf
+*.dart text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.csv text eol=lf
+*.md text eol=lf
+
+# Windows-only scripts keep CRLF
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary: never diff or convert
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.ttf binary
+*.otf binary
+*.pdf binary
+*.sqlite binary
+
+# Generated lock files: collapse in diffs
+uv.lock linguist-generated=true -diff
+pubspec.lock linguist-generated=true -diff

@@ -1,0 +1,85 @@
+# ---------------------------------------------------------------------------------------------
+# Data, models and build outputs: everything large or regenerable stays out of git.
+# Directory patterns (trailing /) let git skip the whole tree without scanning it,
+# which keeps `git status` / `git add` fast despite ~650k images under data/.
+# ---------------------------------------------------------------------------------------------
+/data/
+knowledge_base/build/
+knowledge_base/cache/
+
+# Model weights / arrays / exports, wherever they end up
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+*.tflite
+*.npy
+*.npz
+*.parquet
+*.sqlite
+*.sqlite-journal
+# ...except the app's knowledge base: small (~2 MB) and needed by anyone who clones the repo
+!knowledge_base/species.sqlite
+
+# Downloads in progress / archives
+*.part
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+
+# Experiment tracking / training runs
+runs/
+wandb/
+mlruns/
+lightning_logs/
+
+# ---------------------------------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# ---------------------------------------------------------------------------------------------
+# Flutter / Android / iOS (app/)
+# ---------------------------------------------------------------------------------------------
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/app/build/
+**/android/.gradle/
+**/android/local.properties
+**/android/app/release/
+**/android/key.properties
+*.jks
+*.keystore
+**/ios/Pods/
+**/ios/.symlinks/
+**/ios/Flutter/Generated.xcconfig
+**/ios/Flutter/flutter_export_environment.sh
+*.iml
+
+# ---------------------------------------------------------------------------------------------
+# Editors / OS / local tool settings
+# ---------------------------------------------------------------------------------------------
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.claude/settings.local.json
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+desktop.ini
+__MACOSX/

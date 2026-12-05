@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -90,6 +91,66 @@ void main() {
       expect(a.verdict, Verdict.genusOnly);
       expect(a.genus, 'Agaricus');
       expect(a.genusProbability, closeTo(0.8, 1e-6));
+    });
+
+    test('gate below threshold => not a mushroom, candidates kept', () async {
+      const gated = ModelMeta(
+        inputSize: 224,
+        numClasses: 4,
+        qhat: 0.9,
+        rapsLambda: 0,
+        kReg: 0,
+        alpha: 0.1,
+        output: 'logits_gate',
+        gateThreshold: 0,
+      );
+      final probs = Float32List.fromList([0.01, 0.97, 0.01, 0.01]);
+      Future<Assessment> run(double gate) =>
+          assess(probs, gated, lookup: lookup, genusOfClass: genusOf, gateLogit: gate);
+      final rejected = await run(-2);
+      expect(rejected.verdict, Verdict.notMushroom);
+      expect(rejected.candidates, isNotEmpty);
+      expect((await run(2)).verdict, Verdict.single);
+    });
+  });
+
+  group('combineViews', () {
+    const meta = ModelMeta(
+      inputSize: 224,
+      numClasses: 3,
+      qhat: 0.9,
+      rapsLambda: 0,
+      kReg: 0,
+      alpha: 0.1,
+      output: 'logits_gate',
+    );
+
+    test('averages logits before the softmax, and the gate logit', () {
+      final r = combineViews([
+        Float32List.fromList([2, 0, 0, 1]),
+        Float32List.fromList([0, 0, 0, 3]),
+      ], meta);
+      // mean logits [1, 0, 0] -> softmax
+      final e = math.e;
+      expect(r.probs[0], closeTo(e / (e + 2), 1e-6));
+      expect(r.probs.reduce((a, b) => a + b), closeTo(1, 1e-6));
+      expect(r.gate, closeTo(2, 1e-9));
+    });
+
+    test('old probability models: plain average, no gate', () {
+      const old = ModelMeta(
+        inputSize: 224,
+        numClasses: 2,
+        qhat: 0.9,
+        rapsLambda: 0,
+        kReg: 0,
+        alpha: 0.1,
+      );
+      final r = combineViews([
+        Float32List.fromList([0.2, 0.8]),
+      ], old);
+      expect(r.probs[1], closeTo(0.8, 1e-6));
+      expect(r.gate, isNull);
     });
   });
 }

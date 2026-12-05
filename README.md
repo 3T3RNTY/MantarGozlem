@@ -52,26 +52,23 @@ Run from `ml/` with `py -m uv run python scripts/<step>.py`:
 
 | Step | Script | Output (under `data/` unless noted) |
 |---|---|---|
-| 1. Download | `download.py fungitastic --metadata --subset full`, `download.py inat2021`, `download.py coco` | `raw/` |
+| 1. Download | `download.py fungitastic --metadata --subset full`, `download.py inat2021`, `download.py coco` (optional, slow: `download.py negatives`) | `raw/` |
 | 2. Merge datasets | `build_manifest.py` | `processed/manifest.parquet`, `taxonomy.parquet` |
-| 3. Knowledge base | `build_kb.py` | `app/assets/species.sqlite` |
+| 3. Knowledge base | `build_kb.py`, then `translate_names.py` and `build_kb.py` again (Turkish names) | `app/assets/species.sqlite`, `knowledge_base/common_names_tr_machine.csv` |
 | 4. Teacher embeddings | `extract_features.py` (~80 min on an RTX 4060) | `features/bioclip2/feats.npy` |
 | 5. Classifier head | `train_head.py --hidden 2048 --dropout 0.3` (~1 min) | `checkpoints/head_*.pt`, results JSON |
 | 6. Uncertainty | `eval_uncertainty.py --head head_bioclip2_mlp2048` | calibration / conformal / OOD JSON |
 | 7. Mobile student | `train_student.py` (~11 min/epoch, 12 epochs) | `checkpoints/student_mnv4m_best.pt` |
-| 8. Calibrate student | `export_student.py calibrate` | `exports/model_meta.json` |
-| 9. LiteRT export (WSL) | see below | `app/assets/models/mantar.tflite` |
+| 8. Tune inference | `tune_inference.py embed` (~10 min), `tune_inference.py evaluate` | `checkpoints/student_views/`, `gate_*.pt`, `*_tuning.csv` |
+| 9. Calibrate student | `export_student.py calibrate --tau 0.5 --views center flip full --gate-keep 0.99` | `exports/model_meta.json` |
+| 10. LiteRT export (WSL) | see below | `app/assets/models/mantar.tflite` |
 
-The LiteRT converter has no Windows build, so step 9 runs in a small CPU-only WSL environment:
+The LiteRT converter has no Windows build, so step 10 runs in a small CPU-only WSL environment:
 
 ```powershell
 wsl -d Ubuntu -- bash /mnt/c/<path>/MantarGozlem/ml/scripts/setup_export_wsl.sh      # once
 wsl -d Ubuntu -- bash -c "cd /mnt/c/<path>/MantarGozlem/ml && PYTHONPATH=src ~/.venvs/mantar-export/bin/python scripts/export_student.py litert"
 ```
-
-> On a 16 GB Windows laptop, run GPU jobs one at a time and not next to a Gradle build: each
-> DataLoader worker loads all CUDA DLLs, and running out of Windows commit memory (WinError 1455)
-> crashes training.
 
 Tests and lint: `py -m uv run pytest` and `py -m uv run ruff check .`
 

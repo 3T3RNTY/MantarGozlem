@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../ml/classifier.dart';
 import 'identify_controller.dart';
+import 'picker_files.dart';
 import 'result_view.dart';
 
 class IdentifyScreen extends ConsumerWidget {
@@ -11,7 +12,9 @@ class IdentifyScreen extends ConsumerWidget {
 
   Future<void> _pick(WidgetRef ref, ImageSource source) async {
     final file = await ImagePicker().pickImage(source: source, maxWidth: 2048);
-    if (file != null) await ref.read(identifyProvider.notifier).identify(await file.readAsBytes());
+    if (file == null) return;
+    final bytes = await readAndDiscard(file);
+    await ref.read(identifyProvider.notifier).identify(bytes);
   }
 
   @override

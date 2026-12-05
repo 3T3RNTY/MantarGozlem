@@ -15,6 +15,7 @@ dependencies:
   go_router: ^18.1.4        # navigation
   sqflite: ^2.4.6           # bundled knowledge base (assets/species.sqlite)
   path: ^1.9.1
+  path_provider: ^2.1.5     # temp folder, to clean up image_picker copies
   image_picker: ^1.2.4      # camera / gallery
   image: ^4.13.1            # decoding, resizing, quality checks
   url_launcher: ^6.3.3      # external links (Wikipedia, iNaturalist, GBIF)

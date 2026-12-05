@@ -11,6 +11,7 @@ class Species {
     this.commonNamesEn,
     this.commonNamesTr,
     this.commonNamesTrIsFallback = false,
+    this.commonNamesTrSource,
     this.edibilitySources,
     this.edibilityNote,
     this.commonness,
@@ -34,6 +35,9 @@ class Species {
   final String? commonNamesEn;
   final String? commonNamesTr;
   final bool commonNamesTrIsFallback;
+
+  /// Where the Turkish names come from: native | reviewed | machine | english (build_kb.py).
+  final String? commonNamesTrSource;
   final Edibility edibility;
   final String? edibilitySources;
   final String? edibilityNote;
@@ -58,6 +62,7 @@ class Species {
     commonNamesEn: r['common_names_en'] as String?,
     commonNamesTr: r['common_names_tr'] as String?,
     commonNamesTrIsFallback: _int(r['common_names_tr_is_fallback']) == 1,
+    commonNamesTrSource: r['common_names_tr_source'] as String?,
     edibility: Edibility.parse(r['edibility'] as String?),
     edibilitySources: r['edibility_sources'] as String?,
     edibilityNote: r['edibility_note'] as String?,
@@ -76,6 +81,13 @@ class Species {
   /// Common names for the UI language (Turkish falls back to English in the database).
   List<String> commonNames({required bool turkish}) =>
       _split(turkish ? commonNamesTr : commonNamesEn);
+
+  /// True when the first Turkish name is an unreviewed machine translation of the English one
+  /// (shown with [machineTranslationLabel], since literal translations can mislead).
+  bool namesMachineTranslated({required bool turkish}) =>
+      turkish && commonNamesTrSource == 'machine';
+
+  static const machineTranslationLabel = 'makine çevirisi';
 
   String? summary({required bool turkish}) => turkish ? (summaryTr ?? summaryEn) : summaryEn;
 

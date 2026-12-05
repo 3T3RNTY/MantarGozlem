@@ -7,6 +7,7 @@ import '../../data/species_repository.dart';
 import '../../ml/assessment.dart';
 import '../../ml/classifier.dart';
 import '../../ml/image_ops.dart';
+import '../../ml/prediction.dart';
 
 sealed class IdentifyState {
   const IdentifyState();
@@ -49,24 +50,26 @@ class IdentifyController extends Notifier<IdentifyState> {
       final classifier = await ref.read(classifierProvider.future);
       final size = classifier?.meta.inputSize ?? 224;
       final nchw = classifier?.meta.nchw ?? false;
+      final views = classifier?.meta.views ?? const ['center'];
 
       // Decoding/resizing a 12 MP photo takes a while: keep it off the UI isolate.
       final prepared = await Isolate.run(() {
         final decoded = decodePhoto(photo);
         if (decoded == null) return null;
-        return (measureQuality(decoded), toModelInput(decoded, size, nchw: nchw));
+        return (measureQuality(decoded), toModelInputs(decoded, size, views, nchw: nchw));
       });
       if (prepared == null) {
         state = IdentifyFailed('Could not read this image.', photo: photo);
         return;
       }
-      final (quality, input) = prepared;
+      final (quality, inputs) = prepared;
       if (classifier == null) {
         state = IdentifyDone(photo: photo, quality: quality);
         return;
       }
 
-      final probs = await classifier.predict(input);
+      final outputs = [for (final input in inputs) await classifier.predict(input)];
+      final (:probs, :gate) = combineViews(outputs, classifier.meta);
       final repo = await ref.read(speciesRepositoryProvider.future);
       final genusOfClass = await ref.read(genusOfClassProvider.future);
       final assessment = await assess(
@@ -74,6 +77,7 @@ class IdentifyController extends Notifier<IdentifyState> {
         classifier.meta,
         lookup: repo.byClasses,
         genusOfClass: genusOfClass,
+        gateLogit: gate,
       );
       state = IdentifyDone(photo: photo, quality: quality, assessment: assessment);
     } catch (e) {

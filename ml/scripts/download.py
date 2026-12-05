@@ -6,12 +6,15 @@
     inat2021     iNaturalist 2021 train_mini + val, *fungi only*: the 42 + 8 GB archives are
                  streamed and only the fungi folders are written (~2 GB on disk)
     coco         COCO val2017 (5k images): non-mushroom negatives for the OOD gate
+    negatives    iNat2021 val, one image per *non-fungi* species (~9.4k plants, animals, ...):
+                 natural-scene negatives for the mushroom gate (streams the 8 GB archive)
 
 Examples:
     uv run python scripts/download.py fungitastic --metadata --masks --subset full
     uv run python scripts/download.py fungitastic --subset mini
     uv run python scripts/download.py inat2021
     uv run python scripts/download.py coco
+    uv run python scripts/download.py negatives
 """
 
 import argparse
@@ -105,6 +108,29 @@ def coco(args: argparse.Namespace) -> None:
     fetch_archive(f"{COCO_URL}/val2017.zip", RAW / "coco")
 
 
+def negatives(args: argparse.Namespace) -> None:
+    """Downloaded to disk first (resumable): a single 8 GB stream rarely survives in one piece."""
+    target = RAW / "inat2021_negatives"
+    marker = target / ".val.tar.gz.done"
+    if marker.exists():
+        print("skip val.tar.gz (done)")
+        return
+    target.mkdir(parents=True, exist_ok=True)
+    archive = target / "val.tar.gz"
+    download(f"{INAT_URL}/val.tar.gz", archive)
+    seen: set[str] = set()
+    with tarfile.open(archive, mode="r|gz") as tf:
+        for member in tqdm(tf, desc="val.tar.gz", unit=" files"):
+            parts = member.name.split("/")  # val/<class folder>/<image>.jpg
+            if member.isfile() and len(parts) == 3 and "_Fungi_" not in parts[1]:
+                if parts[1] not in seen:
+                    seen.add(parts[1])
+                    tf.extract(member, target, filter="data")
+    print(f"val.tar.gz: kept {len(seen)} files")
+    marker.touch()
+    archive.unlink()
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     sub = p.add_subparsers(dest="dataset", required=True)
@@ -120,6 +146,9 @@ def main() -> None:
         run=inat2021
     )
     sub.add_parser("coco", help="COCO val2017 negatives").set_defaults(run=coco)
+    sub.add_parser("negatives", help="iNat2021 val, 1 image per non-fungi species").set_defaults(
+        run=negatives
+    )
 
     args = p.parse_args()
     if args.dataset == "fungitastic" and not (args.metadata or args.masks or args.subset):

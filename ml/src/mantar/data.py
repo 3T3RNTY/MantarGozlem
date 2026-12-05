@@ -63,6 +63,11 @@ def student_transforms(size: int) -> tuple[T.Compose, T.Compose]:
     return train, test
 
 
+# Test-time views of one photo, in the order cached by scripts/tune_inference.py and as named in
+# the app (image_ops.toModelInputs): centre crop, its mirror image, whole photo squashed.
+TTA_VIEWS = ("center", "flip", "full")
+
+
 def to_input(img: torch.Tensor, device: str = "cuda") -> torch.Tensor:
     """uint8 batch -> float [0, 1] on `device` (normalisation happens inside StudentEncoder)."""
     img = img.to(device, non_blocking=True).float().div_(255)

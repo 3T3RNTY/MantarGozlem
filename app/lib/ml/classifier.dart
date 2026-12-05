@@ -12,7 +12,8 @@ const modelAsset = 'assets/models/mantar.tflite';
 const metaAsset = 'assets/models/model_meta.json';
 
 /// On-device species classifier (LiteRT). The exported model already includes normalisation,
-/// the class prior and temperature scaling, and outputs calibrated probabilities.
+/// the class prior and temperature scaling; it outputs calibrated probabilities or calibrated
+/// logits + a mushroom-gate logit, depending on ModelMeta.output.
 ///
 /// Inference runs on a long-lived worker isolate so the UI never blocks. (tflite_flutter's
 /// IsolateInterpreter re-allocates tensors on every call, which made each run ~3x slower.)
@@ -45,7 +46,8 @@ class Classifier {
     return Classifier._(interpreter, worker, responses.current as SendPort, responses, meta);
   }
 
-  /// Class probabilities for one preprocessed image (see image_ops.toModelInput).
+  /// Raw model output for one preprocessed view (see image_ops.toModelInputs and
+  /// prediction.combineViews).
   Future<Float32List> predict(Float32List input) {
     final result = _queue.then((_) async {
       _requests.send(TransferableTypedData.fromList([input]));

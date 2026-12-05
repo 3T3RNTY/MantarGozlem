@@ -15,6 +15,7 @@ PROCESSED = DATA_ROOT / "processed"  # manifest, taxonomy
 FEATURES = DATA_ROOT / "features"  # cached teacher embeddings
 CHECKPOINTS = DATA_ROOT / "checkpoints"  # trained heads, logits, result JSONs
 EXPORTS = DATA_ROOT / "exports"  # LiteRT / ONNX models for the app
+STUDENT_VIEWS = CHECKPOINTS / "student_views"  # student embeddings per test-time view
 HTTP_CACHE = DATA_ROOT / "cache" / "http"  # API responses (GBIF, Wikidata, Wikipedia)
 
 KNOWLEDGE_BASE = REPO_ROOT / "knowledge_base"  # manual review inputs (tracked)

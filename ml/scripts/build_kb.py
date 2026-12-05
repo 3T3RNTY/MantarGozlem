@@ -1,7 +1,8 @@
 """Build the offline species knowledge base (app/assets/species.sqlite, tracked in git).
 
 One row per classifier class (taxonomy.parquet), keyed by class_idx and GBIF key:
-    names (scientific; English/Turkish common names - Turkish falls back to English),
+    names (scientific; English/Turkish common names - Turkish falls back to a machine
+    translation (translate_names.py), then to English),
     taxonomy, edibility (most severe value over all sources, then manual review),
     caution notes, commonness (GBIF occurrence counts, global + per continent),
     Wikipedia summaries (en/tr), lookalikes (Wikidata "different from"), links, sources.
@@ -32,6 +33,7 @@ from mantar.paths import APP_ASSETS, KNOWLEDGE_BASE
 
 OUT = APP_ASSETS / "species.sqlite"  # tracked in git: bundled with the app, works on clone
 OVERRIDES = KNOWLEDGE_BASE / "edibility_overrides.csv"
+MACHINE_NAMES = KNOWLEDGE_BASE / "common_names_tr_machine.csv"  # from translate_names.py
 
 # Most severe first. A species gets the most severe edibility any source reports.
 EDIBILITY_ORDER = [
@@ -169,6 +171,19 @@ def load_overrides() -> tuple[dict[str, str], dict[str, str]]:
     return edibility, notes
 
 
+def load_machine_names() -> dict[str, tuple[str, bool]]:
+    """{species: (Turkish name, reviewed by hand)} from translate_names.py's output. Unreviewed
+    rows the model left untranslated ("Chanterelle" -> "Chanterelle") are skipped."""
+    if not MACHINE_NAMES.exists():
+        return {}
+    df = pd.read_csv(MACHINE_NAMES, dtype=str).fillna("")
+    reviewed = df["reviewed"] == "yes"
+    usable = (df["name_tr"] != "") & (
+        reviewed | (df["name_tr"].str.lower() != df["name_en"].str.lower())
+    )
+    return {r.scientific_name: (r.name_tr, r.reviewed == "yes") for r in df[usable].itertuples()}
+
+
 def most_severe(values: set[str]) -> str:
     return min(values, key=EDIBILITY_ORDER.index) if values else "unknown"
 
@@ -196,6 +211,7 @@ def main() -> None:
     tax = load_taxonomy()
     known = set(tax["species"])
     override_edibility, notes = load_overrides()
+    machine_names = load_machine_names()
 
     wd = wikidata(tax)
     keys = [int(k) for k in tax["gbif_key"].dropna().unique()]
@@ -221,6 +237,15 @@ def main() -> None:
 
         names_en = join_names(sorted(d.get("common_en", ())), vn.get("eng", []))
         names_tr = join_names(sorted(d.get("common_tr", ())), vn.get("tur", []))
+        mt = machine_names.get(t.species)
+        if names_tr:
+            tr_source = "native"
+        elif mt and names_en:
+            # Translated main name first, the English names after it for reference.
+            names_tr = join_names([mt[0]], names_en.split("; "))
+            tr_source = "reviewed" if mt[1] else "machine"
+        else:
+            tr_source = "english" if names_en else None
         en, tr = extracts.get(d.get("enwiki")), extracts.get(d.get("trwiki"))
         c = counts.get(key, {})
         rows.append(
@@ -234,7 +259,8 @@ def main() -> None:
                 "common_names_en": names_en,
                 # The app shows Turkish names when available, otherwise the English ones.
                 "common_names_tr": names_tr or names_en,
-                "common_names_tr_is_fallback": names_tr is None and names_en is not None,
+                "common_names_tr_source": tr_source,  # native | reviewed | machine | english
+                "common_names_tr_is_fallback": tr_source == "english",
                 "edibility": edibility,
                 "edibility_sources": "; ".join(sorted(ed_sources)) or None,
                 "edibility_note": note,
@@ -273,6 +299,11 @@ def main() -> None:
                     "manual review (knowledge_base/edibility_overrides.csv)",
                 ),
                 ("common_names", "Wikidata P1843 (CC0); GBIF vernacular names (GBIF.org)"),
+                (
+                    "common_names_tr (machine)",
+                    "Helsinki-NLP/opus-mt-tc-big-en-tr (CC BY 4.0), "
+                    "knowledge_base/common_names_tr_machine.csv",
+                ),
                 ("commonness", "GBIF occurrence counts (GBIF.org)"),
                 ("summary_en/tr", "Wikipedia page summaries (CC BY-SA 4.0)"),
                 ("lookalikes", "Wikidata P1889 (CC0)"),
@@ -282,10 +313,11 @@ def main() -> None:
 
     print(f"wrote {OUT} ({OUT.stat().st_size / 2**20:.1f} MiB, {len(kb)} species)")
     print(kb["edibility"].value_counts().to_string())
+    tr = kb["common_names_tr_source"].value_counts()
     print(
         f"en names {kb['common_names_en'].notna().sum()} | "
-        f"tr names {(~kb['common_names_tr_is_fallback'] & kb['common_names_tr'].notna()).sum()} "
-        f"(+{kb['common_names_tr_is_fallback'].sum()} English fallback) | "
+        f"tr names {tr.get('native', 0)} native, {tr.get('reviewed', 0)} reviewed, "
+        f"{tr.get('machine', 0)} machine-translated, {tr.get('english', 0)} English fallback | "
         f"notes {kb['edibility_note'].notna().sum()} | "
         f"en summary {kb['summary_en'].notna().sum()} | tr summary {kb['summary_tr'].notna().sum()}"
     )

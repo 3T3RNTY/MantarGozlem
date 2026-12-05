@@ -102,3 +102,61 @@ Counts: 2,403 unknown, 289 edible, 100 inedible, 87 poisonous, 16 edible-when-co
 Names: 1,673 species have English common names (Wikidata + GBIF vernacular names). 106 have
 Turkish names; 1,575 more use the English names as a fallback (`common_names_tr_is_fallback`).
 Wikipedia summaries: 1,311 English, 68 Turkish.
+
+## Inference tuning + mushroom gate (2026-12-05, `tune_inference.py`, `export_student.py calibrate`)
+
+Field tests: the right species was usually in the top 5 but often not top 1, and non-mushroom
+photos got a "Not sure" answer with up to ~20 % for some species. Student embeddings were cached
+for three test-time views (centre crop, mirrored centre crop, whole photo squashed to 224 px), then
+the class-prior strength τ (logits + τ·log prior) and the view combination were swept, with the
+temperature refitted on val for every setting. Test, known species, top-1 / top-5:
+
+| views | τ | FungiTastic 2023 | iNat2021 (worldwide) |
+|---|---|---|---|
+| centre (v0 app) | 1.0 | 68.5 / 86.6 | 71.3 / 93.2 |
+| centre | 0.5 | 68.8 / 86.3 | 73.7 / 92.9 |
+| centre + flip | 0.5 | 69.3 / 86.6 | 73.6 / 93.4 |
+| **centre + flip + full (shipped)** | **0.5** | **69.4 / 86.8** | **74.4 / 93.1** |
+
+The full prior (τ = 1) favours species that are common in the mostly Danish training data. Halving
+it helps the worldwide iNat test most. Calibration stays good (ECE 0.009). Low percentages
+are honest: with 2,929 classes and look-alikes, the mean top-1 probability is 0.70, and 0.83 when
+the answer is right. The result screen now also shows the genus total.
+
+Shipped model (`calibrate --tau 0.5 --views center flip full --gate-keep 0.99`), all test images:
+top-1 69.6, top-5 87.0, genus 78.7, toxic→non-toxic 17.3 % (v0 17.8), coverage 89.7 %, set size
+mean 6.3 / median 2, toxic warning rate 96.6 % (v0 97.1), false toxic alarm 8.1 % (v0 9.9).
+
+**Mushroom gate:** logistic regression on the L2-normalised student embedding (768 → 1), trained on
+20k val fungi images (incl. unseen species) vs half of COCO val2017 and tested on the other half.
+It is averaged over the views, and the threshold keeps 99 % of val mushrooms:
+
+| score | AUROC | test mushrooms kept | unseen species kept | COCO rejected |
+|---|---|---|---|---|
+| **logistic regression (shipped)** | **0.9996** | **98.9 %** | **98.5 %** | **99.4 %** |
+| energy | 0.936 | 99.0 % | 95.2 % | 4.1 % |
+| max probability | 0.931 | 98.8 % | 94.8 % | 39.8 % |
+
+Without the gate, non-mushroom photos got a mean top-1 probability of 14.8 %, which is what the
+field test showed. Caveat: COCO has few nature scenes (leaves, moss, flowers). `download.py
+negatives` (1 iNat image per non-fungi species) would add those, but the iNat S3 bucket served
+~70 KB/s (≈ 34 h for the 8 GB archive), so it is not included yet.
+
+Export: the app model now outputs `[(logits + τ·log prior) / T, gate logit]` (2,930 values) per view.
+The app averages the views, then applies softmax and the gate. Weight-only INT8 is still 17.0 MiB,
+top-1 agreement with PyTorch 96.6 %, max gate-logit difference 0.45. Shifting the threshold by
+±0.45 changes the gate rates by < 0.5 points.
+
+On-device (SM-G780G, debug integration test): ~350 ms per view for **both** the old and new model,
+vs 36 ms measured on 2026-11-25. The prime core was capped at 1.75 GHz, so this looks like a phone
+power profile, not the model. Re-measure before relying on it (3 views ≈ 3× one inference).
+
+## Knowledge base: Turkish names (2026-12-05, `translate_names.py`)
+
+The main English common name of species without a Turkish name was machine-translated with
+Helsinki-NLP/opus-mt-tc-big-en-tr into `knowledge_base/common_names_tr_machine.csv` (tracked,
+for manual review). Quality is mixed: some are right (*İstiridye mantarı*, *Bal mantarı*), some are
+literal and wrong (Destroying angel → *Meleği yok etmek*, Turkey tail → *Türkiye kuyruğu*). The app
+therefore marks them "(makine çevirisi)" and keeps the English names after them. Rows set to
+`reviewed=yes` lose the label. Untranslated outputs are skipped. Turkish names now: 106 native,
+1,024 machine-translated, 551 English fallback.

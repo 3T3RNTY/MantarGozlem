@@ -12,6 +12,9 @@ class ModelMeta {
     required this.kReg,
     required this.alpha,
     this.nchw = false,
+    this.output = 'probs',
+    this.views = const ['center'],
+    this.gateThreshold,
     this.minTopProbability = 0.15,
     this.maxSetSize = 12,
     this.minGenusProbability = 0.6,
@@ -22,6 +25,17 @@ class ModelMeta {
 
   /// Input tensor layout: true = (1, 3, H, W), false = (1, H, W, 3).
   final bool nchw;
+
+  /// What the model outputs: 'probs' = calibrated class probabilities (first export);
+  /// 'logits_gate' = calibrated class logits (prior + temperature applied) followed by one
+  /// mushroom-gate logit. See prediction.dart (combineViews).
+  final String output;
+
+  /// Test-time views averaged per photo (image_ops.toModelInputs): center, flip, full.
+  final List<String> views;
+
+  /// Mean gate logit below this => "doesn't look like a mushroom". Null = no gate.
+  final double? gateThreshold;
 
   /// Conformal threshold (deterministic RAPS), coverage target 1 - alpha.
   final double qhat;
@@ -38,6 +52,9 @@ class ModelMeta {
     inputSize: j['input_size'] as int,
     numClasses: j['num_classes'] as int,
     nchw: j['layout'] == 'NCHW',
+    output: j['output'] as String? ?? 'probs',
+    views: (j['views'] as List?)?.cast<String>() ?? const ['center'],
+    gateThreshold: (j['gate_threshold'] as num?)?.toDouble(),
     qhat: (j['qhat'] as num).toDouble(),
     rapsLambda: (j['raps_lambda'] as num).toDouble(),
     kReg: j['k_reg'] as int,

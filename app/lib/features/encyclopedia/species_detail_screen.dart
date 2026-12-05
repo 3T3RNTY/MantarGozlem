@@ -66,6 +66,12 @@ class _Detail extends ConsumerWidget {
       children: [
         Text(s.scientificName, style: text.headlineSmall?.copyWith(fontStyle: FontStyle.italic)),
         if (names.isNotEmpty) Text(names.join(' · '), style: text.titleMedium),
+        if (s.namesMachineTranslated(turkish: turkish))
+          Text(
+            'İlk ad İngilizceden ${Species.machineTranslationLabel}dir; gerçek Türkçe adı farklı '
+            'olabilir.',
+            style: text.bodySmall,
+          ),
         const SizedBox(height: 4),
         Text([s.family, s.order].whereType<String>().join(' · '), style: text.bodySmall),
         const SizedBox(height: 12),

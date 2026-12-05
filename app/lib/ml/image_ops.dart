@@ -50,23 +50,53 @@ ImageQuality measureQuality(img.Image photo) {
   return ImageQuality(sharpness: sumSq / n - mean * mean, brightness: bright / n);
 }
 
-/// Resize (short side = size) + centre crop, as in training; pixels scaled to [0, 1].
+/// The model inputs for each test-time view (see ModelMeta.views), pixels scaled to [0, 1]:
+///   center  resize (short side = size) + centre crop, as in training
+///   flip    the centre crop mirrored
+///   full    the whole photo squashed to size x size (keeps mushrooms near the edges)
 /// Normalisation (mean/std) is done inside the exported model.
-Float32List toModelInput(img.Image photo, int size, {bool nchw = false}) {
-  final scale = size / (photo.width < photo.height ? photo.width : photo.height);
-  final resized = img.copyResize(
-    photo,
-    width: (photo.width * scale).round(),
-    height: (photo.height * scale).round(),
-    interpolation: img.Interpolation.average,
-  );
-  final crop = img.copyCrop(
-    resized,
-    x: (resized.width - size) ~/ 2,
-    y: (resized.height - size) ~/ 2,
-    width: size,
-    height: size,
-  );
+List<Float32List> toModelInputs(
+  img.Image photo,
+  int size,
+  List<String> views, {
+  bool nchw = false,
+}) {
+  img.Image? center;
+  img.Image centerCrop() {
+    final scale = size / (photo.width < photo.height ? photo.width : photo.height);
+    final resized = img.copyResize(
+      photo,
+      width: (photo.width * scale).round(),
+      height: (photo.height * scale).round(),
+      interpolation: img.Interpolation.average,
+    );
+    return img.copyCrop(
+      resized,
+      x: (resized.width - size) ~/ 2,
+      y: (resized.height - size) ~/ 2,
+      width: size,
+      height: size,
+    );
+  }
+
+  return [
+    for (final view in views)
+      _toTensor(switch (view) {
+        'center' => center ??= centerCrop(),
+        'flip' => img.flipHorizontal(img.Image.from(center ??= centerCrop())),
+        'full' => img.copyResize(
+          photo,
+          width: size,
+          height: size,
+          interpolation: img.Interpolation.average,
+        ),
+        _ => throw ArgumentError('unknown view $view'),
+      }, nchw),
+  ];
+}
+
+Float32List _toTensor(img.Image crop, bool nchw) {
+  final size = crop.width;
   final out = Float32List(3 * size * size);
   final plane = size * size;
   for (var y = 0; y < size; y++) {

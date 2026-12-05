@@ -23,6 +23,8 @@ dependencies = [
     "requests>=2.32",
     "tqdm>=4.67",
     "huggingface-hub>=0.35",
+    "sentencepiece>=0.2",
+    "sacremoses>=0.1",
 ]
 
 [dependency-groups]

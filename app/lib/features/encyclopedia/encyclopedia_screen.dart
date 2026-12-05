@@ -79,7 +79,13 @@ class EncyclopediaScreen extends ConsumerWidget {
                             s.scientificName,
                             style: const TextStyle(fontStyle: FontStyle.italic),
                           ),
-                          subtitle: Text(names.isEmpty ? s.family ?? s.genus : names.first),
+                          subtitle: Text(
+                            names.isEmpty
+                                ? s.family ?? s.genus
+                                : s.namesMachineTranslated(turkish: turkish)
+                                ? '${names.first} (${Species.machineTranslationLabel})'
+                                : names.first,
+                          ),
                           trailing: EdibilityBadge(s.edibility),
                           onTap: () => context.go('/species/${s.classIdx}'),
                         );

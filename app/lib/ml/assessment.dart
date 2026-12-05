@@ -16,6 +16,9 @@ enum Verdict {
 
   /// Not confident at all (possibly not a mushroom / species not in the model).
   unknown,
+
+  /// The mushroom gate says this photo doesn't show a mushroom.
+  notMushroom,
 }
 
 class Candidate {
@@ -58,6 +61,7 @@ Future<Assessment> assess(
   ModelMeta meta, {
   required Future<List<Species>> Function(List<int> classIdx) lookup,
   required List<String> genusOfClass,
+  double? gateLogit,
 }) async {
   final set = predictionSet(probs, qhat: meta.qhat, lambda: meta.rapsLambda, kReg: meta.kReg);
   final species = await lookup(set);
@@ -69,8 +73,11 @@ Future<Assessment> assess(
   final topGenus = genera.first;
 
   final top = candidates.first.probability;
+  final threshold = meta.gateThreshold;
   final Verdict verdict;
-  if (top >= meta.minTopProbability && set.length == 1) {
+  if (threshold != null && gateLogit != null && gateLogit < threshold) {
+    verdict = Verdict.notMushroom;
+  } else if (top >= meta.minTopProbability && set.length == 1) {
     verdict = Verdict.single;
   } else if (top >= meta.minTopProbability && set.length <= meta.maxSetSize) {
     verdict = Verdict.possible;

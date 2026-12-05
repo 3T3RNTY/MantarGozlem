@@ -1,4 +1,4 @@
-"""Build the offline species knowledge base (knowledge_base/species.sqlite, tracked in git).
+"""Build the offline species knowledge base (app/assets/species.sqlite, tracked in git).
 
 One row per classifier class (taxonomy.parquet), keyed by class_idx and GBIF key:
     names (scientific; English/Turkish common names - Turkish falls back to English),
@@ -28,9 +28,9 @@ from tqdm import tqdm
 from mantar.data import load_taxonomy
 from mantar.gbif import occurrence_counts, vernacular_names
 from mantar.http import get_json, pmap
-from mantar.paths import KNOWLEDGE_BASE
+from mantar.paths import APP_ASSETS, KNOWLEDGE_BASE
 
-OUT = KNOWLEDGE_BASE / "species.sqlite"  # tracked in git so clones work without a rebuild
+OUT = APP_ASSETS / "species.sqlite"  # tracked in git: bundled with the app, works on clone
 OVERRIDES = KNOWLEDGE_BASE / "edibility_overrides.csv"
 
 # Most severe first. A species gets the most severe edibility any source reports.
@@ -253,6 +253,8 @@ def main() -> None:
         )
     kb = pd.DataFrame(rows)
     kb["commonness"] = commonness_tier(kb["gbif_occurrences"].fillna(0))
+    # Nullable ints, so SQLite stores INTEGER instead of REAL (missing values made them floats).
+    kb[["gbif_key", "gbif_occurrences"]] = kb[["gbif_key", "gbif_occurrences"]].astype("Int64")
 
     unmatched = set(override_edibility) | {n for n in notes if " " in n}
     if unmatched - known:

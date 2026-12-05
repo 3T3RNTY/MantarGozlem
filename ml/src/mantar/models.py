@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-import open_clip
+import timm
 import torch
 import torch.nn.functional as F
 from torch import nn
@@ -13,6 +13,8 @@ BACKBONES = {"bioclip2": "hf-hub:imageomics/bioclip-2"}
 
 def load_backbone(name: str) -> tuple[nn.Module, object]:
     """(open_clip model, eval preprocessing transform) for a backbone in BACKBONES."""
+    import open_clip  # not needed (or installed) in the WSL export environment
+
     model, _, preprocess = open_clip.create_model_and_transforms(BACKBONES[name])
     return model.eval(), preprocess
 
@@ -40,6 +42,25 @@ class HierarchicalHead(nn.Module):
     def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         h = self.trunk(F.normalize(x, dim=-1))
         return self.species(h), self.genus(h), self.family(h)
+
+
+class StudentEncoder(nn.Module):
+    """Mobile backbone (timm) + linear projection into the teacher's embedding space.
+
+    Input: RGB float in [0, 1], (N, 3, H, W). Mean/std normalisation happens inside the model,
+    so the app only has to resize and scale pixels.
+    """
+
+    def __init__(self, arch: str, out_dim: int, pretrained: bool = False):
+        super().__init__()
+        self.backbone = timm.create_model(arch, pretrained=pretrained, num_classes=0)
+        self.proj = nn.Linear(self.backbone.head_hidden_size or self.backbone.num_features, out_dim)
+        cfg = self.backbone.pretrained_cfg
+        self.register_buffer("mean", torch.tensor(cfg["mean"]).view(1, 3, 1, 1))
+        self.register_buffer("std", torch.tensor(cfg["std"]).view(1, 3, 1, 1))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.proj(self.backbone((x - self.mean) / self.std))
 
 
 def load_head(path: Path) -> tuple[HierarchicalHead, dict]:

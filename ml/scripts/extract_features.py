@@ -25,7 +25,7 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("--model", choices=BACKBONES, default="bioclip2")
     p.add_argument("--batch-size", type=int, default=128)
-    p.add_argument("--workers", type=int, default=8)
+    p.add_argument("--workers", type=int, default=4, help="each costs ~2 GB Windows commit")
     p.add_argument("--save-every", type=int, default=50, help="batches between progress saves")
     args = p.parse_args()
 

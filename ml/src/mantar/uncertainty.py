@@ -24,18 +24,19 @@ def fit_temperature(logits: np.ndarray, y: np.ndarray, iters: int = 200) -> floa
 
 
 def aps_scores(
-    probs: np.ndarray, rng: np.random.Generator, lam: float = 0.0, k_reg: int = 0
+    probs: np.ndarray, rng: np.random.Generator | None, lam: float = 0.0, k_reg: int = 0
 ) -> np.ndarray:
-    """Randomised APS conformity scores for *every* class (Romano et al. 2020).
+    """APS conformity scores for *every* class (Romano et al. 2020).
 
     score[i, c] = mass of classes ranked above c + U * p[i, c]; smaller = more conforming.
     With lam > 0 this is RAPS (Angelopoulos et al. 2021): classes ranked below k_reg pay a
-    penalty lam per rank, which keeps sets small.
+    penalty lam per rank, which keeps sets small. rng=None gives the deterministic variant
+    (U = 0) that the app implements; its sets are slightly larger but need no random numbers.
     """
     order = np.argsort(-probs, axis=1)
     sorted_p = np.take_along_axis(probs, order, axis=1)
     cum = np.cumsum(sorted_p, axis=1) - sorted_p
-    u = rng.random((len(probs), 1))
+    u = 0.0 if rng is None else rng.random((len(probs), 1))
     penalty = lam * np.maximum(0, np.arange(1, probs.shape[1] + 1) - k_reg)
     scores = np.empty_like(probs)
     np.put_along_axis(scores, order, cum + u * sorted_p + penalty, axis=1)
@@ -43,21 +44,32 @@ def aps_scores(
 
 
 def conformal_threshold(
-    probs: np.ndarray, y: np.ndarray, alpha: float, seed: int = 0, lam: float = 0.0, k_reg: int = 0
+    probs: np.ndarray,
+    y: np.ndarray,
+    alpha: float,
+    seed: int | None = 0,
+    lam: float = 0.0,
+    k_reg: int = 0,
 ) -> float:
-    """Calibrate the (R)APS threshold so sets contain the true class with prob >= 1 - alpha."""
-    s = aps_scores(probs, np.random.default_rng(seed), lam, k_reg)[np.arange(len(y)), y]
+    """Calibrate the (R)APS threshold so sets contain the true class with prob >= 1 - alpha.
+
+    seed=None calibrates the deterministic variant (see aps_scores)."""
+    s = aps_scores(probs, _rng(seed), lam, k_reg)[np.arange(len(y)), y]
     n = len(s)
     return float(np.quantile(s, min(1.0, np.ceil((n + 1) * (1 - alpha)) / n), method="higher"))
 
 
 def prediction_sets(
-    probs: np.ndarray, qhat: float, seed: int = 1, lam: float = 0.0, k_reg: int = 0
+    probs: np.ndarray, qhat: float, seed: int | None = 1, lam: float = 0.0, k_reg: int = 0
 ) -> np.ndarray:
     """Boolean (N, C) membership mask; the top-1 class is always included."""
-    sets = aps_scores(probs, np.random.default_rng(seed), lam, k_reg) <= qhat
+    sets = aps_scores(probs, _rng(seed), lam, k_reg) <= qhat
     sets[np.arange(len(probs)), probs.argmax(axis=1)] = True
     return sets
+
+
+def _rng(seed: int | None) -> np.random.Generator | None:
+    return None if seed is None else np.random.default_rng(seed)
 
 
 def energy_score(logits: np.ndarray, t: float = 1.0) -> np.ndarray:

@@ -4,6 +4,7 @@ import pandas as pd
 import torch
 from PIL import Image, ImageFile
 from torch.utils.data import Dataset
+from torchvision.transforms import v2 as T
 
 from mantar.paths import DATA_ROOT, PROCESSED
 
@@ -24,6 +25,12 @@ def load_taxonomy() -> pd.DataFrame:
     return pd.read_parquet(PROCESSED / "taxonomy.parquet")
 
 
+def load_image(path: str, transform):
+    """Load a manifest image (path relative to DATA_ROOT) as RGB and apply `transform`."""
+    with Image.open(DATA_ROOT / path) as im:
+        return transform(im.convert("RGB"))
+
+
 class ManifestDataset(Dataset):
     """Yields (image, species_idx, genus_idx, family_idx); -1 marks an unknown label."""
 
@@ -36,7 +43,40 @@ class ManifestDataset(Dataset):
         return len(self.paths)
 
     def __getitem__(self, i: int):
-        with Image.open(DATA_ROOT / self.paths[i]) as im:
-            img = self.transform(im.convert("RGB"))
+        img = load_image(self.paths[i], self.transform)
         sp, genus, family = self.labels[i]
         return img, sp, genus, family
+
+
+def student_transforms(size: int) -> tuple[T.Compose, T.Compose]:
+    """(train, test) transforms for the mobile student. They return uint8 CHW tensors (cheap to
+    decode and to pass between DataLoader workers); see `to_input` and StudentEncoder for the
+    rest. Test geometry matches the teacher: resize short side + centre crop."""
+    train = T.Compose(
+        [
+            T.ToImage(),
+            T.RandomResizedCrop(size, scale=(0.35, 1.0), antialias=True),
+            T.RandomHorizontalFlip(),
+        ]
+    )
+    test = T.Compose([T.ToImage(), T.Resize(size, antialias=True), T.CenterCrop(size)])
+    return train, test
+
+
+def to_input(img: torch.Tensor, device: str = "cuda") -> torch.Tensor:
+    """uint8 batch -> float [0, 1] on `device` (normalisation happens inside StudentEncoder)."""
+    img = img.to(device, non_blocking=True).float().div_(255)
+    return img.contiguous(memory_format=torch.channels_last)
+
+
+class IndexedDataset(ManifestDataset):
+    """ManifestDataset that also returns the manifest row (`row` column), e.g. to look up the
+    teacher's cached embedding for that image."""
+
+    def __init__(self, df: pd.DataFrame, transform):
+        super().__init__(df, transform)
+        self.rows = torch.from_numpy(df["row"].to_numpy().copy())
+
+    def __getitem__(self, i: int):
+        img, sp, *_ = super().__getitem__(i)
+        return img, sp, self.rows[i]

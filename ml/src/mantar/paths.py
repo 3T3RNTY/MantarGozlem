@@ -17,7 +17,8 @@ CHECKPOINTS = DATA_ROOT / "checkpoints"  # trained heads, logits, result JSONs
 EXPORTS = DATA_ROOT / "exports"  # LiteRT / ONNX models for the app
 HTTP_CACHE = DATA_ROOT / "cache" / "http"  # API responses (GBIF, Wikidata, Wikipedia)
 
-KNOWLEDGE_BASE = REPO_ROOT / "knowledge_base"  # review file + species.sqlite (both tracked)
+KNOWLEDGE_BASE = REPO_ROOT / "knowledge_base"  # manual review inputs (tracked)
+APP_ASSETS = REPO_ROOT / "app" / "assets"  # species.sqlite (tracked) + models/ (exported)
 
 
 def ensure_dirs() -> None:

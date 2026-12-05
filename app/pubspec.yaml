@@ -1,0 +1,34 @@
+name: mantargozlem
+description: "Offline mushroom identification"
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.13.7
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_riverpod: ^3.5.0  # state management
+  go_router: ^18.1.4        # navigation
+  sqflite: ^2.4.6           # bundled knowledge base (assets/species.sqlite)
+  path: ^1.9.1
+  image_picker: ^1.2.4      # camera / gallery
+  image: ^4.13.1            # decoding, resizing, quality checks
+  url_launcher: ^6.3.3      # external links (Wikipedia, iNaturalist, GBIF)
+  tflite_flutter: ^0.12.1   # LiteRT on-device inference
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  integration_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/species.sqlite  # built by ml/scripts/build_kb.py
+    - assets/models/         # mantar.tflite + model_meta.json from ml/scripts/export_student.py

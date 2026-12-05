@@ -46,3 +46,14 @@ def test_conformal_sets_reach_coverage():
 def _softmax(x):
     e = np.exp(x - x.max(axis=1, keepdims=True))
     return e / e.sum(axis=1, keepdims=True)
+
+
+def test_deterministic_raps_matches_app_rule():
+    # Same example as the Dart test (app/test/assessment_test.dart): ranked 1, 2, 3, 0.
+    from mantar.uncertainty import prediction_sets
+
+    probs = np.array([[0.05, 0.6, 0.25, 0.1]])
+    for qhat, expected in ((0.7, {1, 2}), (0.9, {1, 2, 3}), (1.0, {0, 1, 2, 3})):
+        assert set(np.flatnonzero(prediction_sets(probs, qhat, seed=None)[0])) == expected
+    raps = prediction_sets(probs, 0.9, seed=None, lam=0.1, k_reg=2)
+    assert set(np.flatnonzero(raps[0])) == {1, 2}

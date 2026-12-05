@@ -20,7 +20,10 @@ knowledge_base/cache/
 *.sqlite
 *.sqlite-journal
 # ...except the app's knowledge base: small (~2 MB) and needed by anyone who clones the repo
-!knowledge_base/species.sqlite
+!app/assets/species.sqlite
+# Exported models are produced by ml/scripts/export_student.py (not tracked yet)
+app/assets/models/*
+!app/assets/models/.gitkeep
 
 # Downloads in progress / archives
 *.part

@@ -20,6 +20,8 @@ dependencies:
   image: ^4.13.1            # decoding, resizing, quality checks
   url_launcher: ^6.3.3      # external links (Wikipedia, iNaturalist, GBIF)
   tflite_flutter: ^0.12.1   # LiteRT on-device inference
+  intl: any                 # version pinned by flutter_localizations (gen-l10n)
+  shared_preferences: ^2.5.6  # chosen UI language
 
 dev_dependencies:
   flutter_test:
@@ -30,6 +32,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  generate: true  # lib/l10n/*.arb -> AppLocalizations (see l10n.yaml)
   assets:
     - assets/species.sqlite  # built by ml/scripts/build_kb.py
-    - assets/models/         # mantar.tflite + model_meta.json from ml/scripts/export_student.py
+    - assets/models/         # mantar_*.tflite + model_meta.json from ml/scripts/export_student.py
+    - assets/photos/         # 2 reference photos per species from ml/scripts/build_photos.py

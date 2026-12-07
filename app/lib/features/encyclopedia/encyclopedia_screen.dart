@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/locale.dart';
 import '../../app/theme.dart';
 import '../../data/species.dart';
 import '../../data/species_repository.dart';
 import '../../widgets/safety.dart';
+import '../../widgets/species_photo.dart';
 
 typedef _Query = ({String text, Edibility? edibility});
 
@@ -34,13 +36,13 @@ class EncyclopediaScreen extends ConsumerWidget {
     final results = ref.watch(_resultsProvider);
     final turkish = useTurkish(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Species')),
+      appBar: AppBar(title: Text(context.l10n.speciesTitle)),
       body: Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: SearchBar(
-              hintText: 'Search scientific or common name',
+              hintText: context.l10n.searchHint,
               leading: const Icon(Icons.search),
               onChanged: ref.read(_queryProvider.notifier).setText,
             ),
@@ -54,7 +56,7 @@ class EncyclopediaScreen extends ConsumerWidget {
                   Padding(
                     padding: const EdgeInsets.only(right: 6),
                     child: FilterChip(
-                      label: Text(e.label),
+                      label: Text(edibilityLabel(context.l10n, e)),
                       selected: query.edibility == e,
                       onSelected: (on) =>
                           ref.read(_queryProvider.notifier).setEdibility(on ? e : null),
@@ -66,15 +68,21 @@ class EncyclopediaScreen extends ConsumerWidget {
           Expanded(
             child: results.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('Could not load species: $e')),
+              error: (e, _) => Center(child: Text(context.l10n.loadError('$e'))),
               data: (list) => list.isEmpty
-                  ? const Center(child: Text('No species found'))
+                  ? Center(child: Text(context.l10n.noSpeciesFound))
                   : ListView.builder(
                       itemCount: list.length,
                       itemBuilder: (context, i) {
                         final s = list[i];
                         final names = s.commonNames(turkish: turkish);
                         return ListTile(
+                          leading: s.photos.isEmpty
+                              ? null
+                              : ClipRRect(
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: SpeciesPhotoImage(s.photos.first, width: 48, height: 48),
+                                ),
                           title: Text(
                             s.scientificName,
                             style: const TextStyle(fontStyle: FontStyle.italic),

@@ -24,6 +24,9 @@ knowledge_base/cache/
 # Exported models are produced by ml/scripts/export_student.py (not tracked yet)
 app/assets/models/*
 !app/assets/models/.gitkeep
+# Reference photos (~77 MB) are produced by ml/scripts/build_photos.py
+app/assets/photos/*
+!app/assets/photos/.gitkeep
 
 # Downloads in progress / archives
 *.part

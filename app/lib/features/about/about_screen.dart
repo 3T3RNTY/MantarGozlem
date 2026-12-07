@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/locale.dart';
 import '../../ml/classifier.dart';
 import '../../widgets/safety.dart';
 
@@ -10,45 +11,59 @@ class AboutScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final text = Theme.of(context).textTheme;
+    final l = context.l10n;
     final meta = ref.watch(classifierProvider).value?.meta;
     return Scaffold(
-      appBar: AppBar(title: const Text('About')),
+      appBar: AppBar(title: Text(l.aboutTitle)),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          Text(l.language, style: text.titleMedium),
+          const SizedBox(height: 8),
+          const LanguageSelector(),
+          const SizedBox(height: 24),
           Text('MantarGozlem', style: text.headlineSmall),
-          const Text('Offline mushroom identification - a computer-vision course project.'),
+          Text(l.aboutTagline),
           const Disclaimer(),
-          Text('How it works', style: text.titleMedium),
+          Text(l.howItWorks, style: text.titleMedium),
           const SizedBox(height: 4),
           Text(
             meta == null
-                ? 'No identification model is installed in this build.'
-                : 'A MobileNetV4 network, distilled from a BioCLIP 2 foundation model, recognises '
-                      '${meta.numClasses} species. Instead of a single answer it shows a calibrated '
-                      'list of possible species that contains the true one about '
-                      '${((1 - meta.alpha) * 100).round()}% of the time. If any of them is poisonous, '
-                      'a warning is shown first.',
+                ? l.noModel
+                : l.howItWorksBody(meta.numClasses, ((1 - meta.alpha) * 100).round()),
           ),
           const SizedBox(height: 16),
-          Text('Data & credits', style: text.titleMedium),
+          Text(l.dataCredits, style: text.titleMedium),
           const SizedBox(height: 4),
-          const Text(
-            '• Training images: FungiTastic / Danish Fungi (CC BY-SA), iNaturalist 2021 '
-            '(per-image Creative Commons licences)\n'
-            '• Foundation model: BioCLIP 2 (Imageomics)\n'
-            '• Taxonomy, common names, observation counts: GBIF.org\n'
-            '• Edibility, names, lookalikes: Wikidata (CC0), FungiTastic, manual review\n'
-            '• Descriptions: Wikipedia (CC BY-SA 4.0)\n'
-            'Non-commercial use only.',
-          ),
+          Text(l.creditsBody),
           const SizedBox(height: 16),
           OutlinedButton(
             onPressed: () => showLicensePage(context: context, applicationName: 'MantarGozlem'),
-            child: const Text('Open-source licences'),
+            child: Text(l.openSourceLicences),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// System / English / Türkçe. Language names stay in their own language so they can be found
+/// whatever the current UI language is.
+class LanguageSelector extends ConsumerWidget {
+  const LanguageSelector({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = ref.watch(localeProvider)?.languageCode;
+    return SegmentedButton<String>(
+      segments: [
+        ButtonSegment(value: '', label: Text(context.l10n.languageSystem)),
+        const ButtonSegment(value: 'en', label: Text('English')),
+        const ButtonSegment(value: 'tr', label: Text('Türkçe')),
+      ],
+      selected: {current ?? ''},
+      onSelectionChanged: (s) =>
+          ref.read(localeProvider.notifier).set(s.first.isEmpty ? null : Locale(s.first)),
     );
   }
 }

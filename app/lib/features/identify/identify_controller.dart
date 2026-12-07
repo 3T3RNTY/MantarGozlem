@@ -23,18 +23,32 @@ class IdentifyBusy extends IdentifyState {
 }
 
 class IdentifyFailed extends IdentifyState {
-  const IdentifyFailed(this.message, {this.photo});
-  final String message;
+  const IdentifyFailed({this.error, this.photo});
+
+  /// Null when the photo couldn't be decoded; otherwise what went wrong during identification.
+  final String? error;
   final Uint8List? photo;
 }
 
 class IdentifyDone extends IdentifyState {
-  const IdentifyDone({required this.photo, required this.quality, this.assessment});
+  const IdentifyDone({
+    required this.photo,
+    required this.quality,
+    this.assessment,
+    this.features,
+    this.photoAspect = 1,
+  });
   final Uint8List photo;
+
+  /// Width / height of the photo after EXIF rotation (the heatmap is laid over it).
+  final double photoAspect;
   final ImageQuality quality;
 
   /// Null when no model is installed yet (quality check only).
   final Assessment? assessment;
+
+  /// Backbone feature map of the whole-photo view, for the heatmap (explain.dart).
+  final Float32List? features;
 }
 
 /// Photo -> quality check -> model -> prediction set -> safety assessment.
@@ -56,20 +70,28 @@ class IdentifyController extends Notifier<IdentifyState> {
       final prepared = await Isolate.run(() {
         final decoded = decodePhoto(photo);
         if (decoded == null) return null;
-        return (measureQuality(decoded), toModelInputs(decoded, size, views, nchw: nchw));
+        return (
+          measureQuality(decoded),
+          toModelInputs(decoded, size, views, nchw: nchw),
+          decoded.width / decoded.height,
+        );
       });
       if (prepared == null) {
-        state = IdentifyFailed('Could not read this image.', photo: photo);
+        state = IdentifyFailed(photo: photo);
         return;
       }
-      final (quality, inputs) = prepared;
+      final (quality, inputs, aspect) = prepared;
       if (classifier == null) {
-        state = IdentifyDone(photo: photo, quality: quality);
+        state = IdentifyDone(photo: photo, quality: quality, photoAspect: aspect);
         return;
       }
 
-      final outputs = [for (final input in inputs) await classifier.predict(input)];
-      final (:probs, :gate) = combineViews(outputs, classifier.meta);
+      final runs = [for (final input in inputs) await classifier.predict(input)];
+      final (:probs, :gate, :traits) = combineViews([
+        for (final r in runs) r.output,
+      ], classifier.meta);
+      // The heatmap is drawn over the whole photo, so keep the 'full' view's features.
+      final full = views.indexOf('full');
       final repo = await ref.read(speciesRepositoryProvider.future);
       final genusOfClass = await ref.read(genusOfClassProvider.future);
       final assessment = await assess(
@@ -78,10 +100,17 @@ class IdentifyController extends Notifier<IdentifyState> {
         lookup: repo.byClasses,
         genusOfClass: genusOfClass,
         gateLogit: gate,
+        traits: traits,
       );
-      state = IdentifyDone(photo: photo, quality: quality, assessment: assessment);
+      state = IdentifyDone(
+        photo: photo,
+        quality: quality,
+        assessment: assessment,
+        features: runs[full < 0 ? 0 : full].features,
+        photoAspect: aspect,
+      );
     } catch (e) {
-      state = IdentifyFailed('Identification failed: $e', photo: photo);
+      state = IdentifyFailed(error: '$e', photo: photo);
     }
   }
 }

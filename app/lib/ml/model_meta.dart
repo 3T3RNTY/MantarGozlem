@@ -15,6 +15,9 @@ class ModelMeta {
     this.output = 'probs',
     this.views = const ['center'],
     this.gateThreshold,
+    this.featureSize = 0,
+    this.featureChannels = 0,
+    this.traits = const [],
     this.minTopProbability = 0.15,
     this.maxSetSize = 12,
     this.minGenusProbability = 0.6,
@@ -28,8 +31,17 @@ class ModelMeta {
 
   /// What the model outputs: 'probs' = calibrated class probabilities (first export);
   /// 'logits_gate' = calibrated class logits (prior + temperature applied) followed by one
-  /// mushroom-gate logit. See prediction.dart (combineViews).
+  /// mushroom-gate logit; 'split' = a backbone model (photo -> feature map) and a head model
+  /// (pooled features -> calibrated logits, gate logit, trait logits). See prediction.dart
+  /// (combineViews) and explain.dart.
   final String output;
+
+  /// Feature map of the split backbone: featureSize x featureSize cells of featureChannels.
+  final int featureSize;
+  final int featureChannels;
+
+  /// Visual traits scored by the head, in output order (after the gate logit).
+  final List<TraitInfo> traits;
 
   /// Test-time views averaged per photo (image_ops.toModelInputs): center, flip, full.
   final List<String> views;
@@ -55,6 +67,12 @@ class ModelMeta {
     output: j['output'] as String? ?? 'probs',
     views: (j['views'] as List?)?.cast<String>() ?? const ['center'],
     gateThreshold: (j['gate_threshold'] as num?)?.toDouble(),
+    featureSize: j['feature_size'] as int? ?? 0,
+    featureChannels: j['feature_channels'] as int? ?? 0,
+    traits: [
+      for (final t in (j['traits'] as List?) ?? const [])
+        TraitInfo.fromJson(t as Map<String, dynamic>),
+    ],
     qhat: (j['qhat'] as num).toDouble(),
     rapsLambda: (j['raps_lambda'] as num).toDouble(),
     kReg: j['k_reg'] as int,
@@ -66,4 +84,36 @@ class ModelMeta {
 
   static Future<ModelMeta> load(String asset) async =>
       ModelMeta.fromJson(jsonDecode(await rootBundle.loadString(asset)) as Map<String, dynamic>);
+}
+
+/// A visual trait ("red cap", "pores underneath") read from the photo by a linear probe on the
+/// embedding (ml/scripts/train_traits.py).
+class TraitInfo {
+  const TraitInfo({
+    required this.id,
+    required this.en,
+    required this.tr,
+    required this.threshold,
+    required this.photo,
+  });
+
+  final String id;
+  final String en;
+  final String tr;
+
+  /// Probability from which the trait counts as present (best F1 on validation photos).
+  final double threshold;
+
+  /// Reliable enough to report for a single photo; otherwise only used to compare species.
+  final bool photo;
+
+  String label({required bool turkish}) => turkish ? tr : en;
+
+  factory TraitInfo.fromJson(Map<String, dynamic> j) => TraitInfo(
+    id: j['id'] as String,
+    en: j['en'] as String,
+    tr: j['tr'] as String,
+    threshold: (j['threshold'] as num).toDouble(),
+    photo: j['photo'] as bool? ?? true,
+  );
 }

@@ -4,9 +4,13 @@ import 'dart:typed_data';
 import 'model_meta.dart';
 
 /// Averages the model outputs for several views of one photo (test-time augmentation).
-/// Returns calibrated class probabilities and the mean mushroom-gate logit (null if the model
-/// has no gate). Logits are averaged before the softmax, as in ml/scripts/export_student.py.
-({Float32List probs, double? gate}) combineViews(List<Float32List> outputs, ModelMeta meta) {
+/// Returns calibrated class probabilities, the mean mushroom-gate logit (null if the model
+/// has no gate) and the trait probabilities (empty if the model has no traits). Logits are
+/// averaged before the softmax / sigmoid, as in ml/scripts/export_student.py.
+({Float32List probs, double? gate, List<double> traits}) combineViews(
+  List<Float32List> outputs,
+  ModelMeta meta,
+) {
   final n = meta.numClasses;
   final mean = Float64List(n);
   for (final o in outputs) {
@@ -15,7 +19,7 @@ import 'model_meta.dart';
     }
   }
   if (meta.output == 'probs') {
-    return (probs: Float32List.fromList(mean), gate: null);
+    return (probs: Float32List.fromList(mean), gate: null, traits: const <double>[]);
   }
   var max = mean[0];
   for (final v in mean) {
@@ -29,8 +33,11 @@ import 'model_meta.dart';
   for (var i = 0; i < n; i++) {
     probs[i] = mean[i] / sum;
   }
-  final gate = outputs.fold<double>(0, (a, o) => a + o[n]) / outputs.length;
-  return (probs: probs, gate: gate);
+  double meanAt(int i) => outputs.fold<double>(0, (a, o) => a + o[i]) / outputs.length;
+  final traits = [
+    for (var k = 0; k < meta.traits.length; k++) 1 / (1 + math.exp(-meanAt(n + 1 + k))),
+  ];
+  return (probs: probs, gate: meanAt(n), traits: traits);
 }
 
 /// Conformal prediction set (deterministic RAPS) over calibrated class probabilities.

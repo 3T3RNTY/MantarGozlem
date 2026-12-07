@@ -1,30 +1,42 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/locale.dart';
 import '../../app/theme.dart';
 import '../../data/species.dart';
 import '../../ml/assessment.dart';
+import '../../ml/classifier.dart';
+import '../../ml/model_meta.dart';
+import '../../ml/traits.dart';
 import '../../widgets/safety.dart';
+import '../../widgets/species_photo.dart';
 import 'identify_controller.dart';
 
-/// Result screen. Order matters: toxic warning first, then quality issues, the verdict and the
-/// possible species, and the disclaimer last. There is never a "safe to eat" state.
-class ResultView extends StatelessWidget {
+/// Result screen. Order matters: toxic warning first, then quality issues, the verdict, the top
+/// match with the way to its explanation, the other possible species, and the disclaimer last.
+/// There is never a "safe to eat" state.
+class ResultView extends ConsumerWidget {
   const ResultView({super.key, required this.result});
   final IdentifyDone result;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
     final a = result.assessment;
     final q = result.quality;
+    final meta = ref.watch(classifierProvider).value?.meta;
+    final toxicNames = [
+      for (final c in a?.toxicCandidates ?? <Candidate>[]) c.species.scientificName,
+    ];
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         if (a != null && a.showToxicWarning && a.verdict != Verdict.notMushroom)
-          ToxicWarning(names: [for (final c in a.toxicCandidates) c.species.scientificName]),
+          ToxicWarning(names: toxicNames),
         ClipRRect(
           borderRadius: BorderRadius.circular(12),
-          child: Image.memory(result.photo, height: 260, fit: BoxFit.cover, cacheWidth: 800),
+          child: Image.memory(result.photo, height: 240, fit: BoxFit.cover, cacheWidth: 800),
         ),
         if (!q.isOk) ...[
           const SizedBox(height: 8),
@@ -33,34 +45,52 @@ class ResultView extends StatelessWidget {
               leading: const Icon(Icons.blur_on),
               title: Text(
                 q.isBlurry
-                    ? 'The photo looks blurry'
+                    ? l.qualityBlurry
                     : q.isTooDark
-                    ? 'The photo is too dark'
-                    : 'The photo is overexposed',
+                    ? l.qualityDark
+                    : l.qualityBright,
               ),
-              subtitle: const Text('Results may be unreliable - try another photo.'),
+              subtitle: Text(l.qualityHint),
             ),
           ),
         ],
         const SizedBox(height: 16),
         if (a == null)
-          const Text('No identification model is installed in this build yet.')
+          Text(l.noModel)
         else if (a.verdict == Verdict.notMushroom) ...[
           _VerdictHeader(a),
           // Hidden, not removed: the gate can be wrong about an unusual mushroom photo.
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
-            title: const Text('Show the closest mushroom matches anyway'),
+            title: Text(l.showClosestAnyway),
             children: [
-              if (a.showToxicWarning)
-                ToxicWarning(names: [for (final c in a.toxicCandidates) c.species.scientificName]),
-              for (final c in a.candidates) _CandidateTile(c),
+              if (a.showToxicWarning) ToxicWarning(names: toxicNames),
+              for (final c in a.candidates) _CandidateTile(c, meta: meta, photoTraits: a.traits),
+              const _WhyButton(),
             ],
           ),
-        ] else ...[
+        ] else if (a.verdict == Verdict.single || a.verdict == Verdict.possible) ...[
           _VerdictHeader(a),
           const SizedBox(height: 8),
-          for (final c in a.candidates) _CandidateTile(c),
+          _TopCandidate(a.candidates.first, meta: meta, photoTraits: a.traits),
+          const SizedBox(height: 8),
+          const _WhyButton(),
+          if (a.candidates.length > 1) ...[
+            const SizedBox(height: 16),
+            Text(l.otherPossibilities, style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 4),
+            for (final c in a.candidates.skip(1))
+              _CandidateTile(c, meta: meta, photoTraits: a.traits),
+          ],
+        ] else ...[
+          // Genus-only or unsure: no species is singled out.
+          _VerdictHeader(a),
+          const SizedBox(height: 8),
+          const _WhyButton(),
+          const SizedBox(height: 16),
+          Text(l.closestMatches, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 4),
+          for (final c in a.candidates) _CandidateTile(c, meta: meta, photoTraits: a.traits),
         ],
         const Disclaimer(),
       ],
@@ -75,33 +105,22 @@ class _VerdictHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final genusPct = '${(a.genusProbability * 100).round()}%';
+    final l = context.l10n;
+    final genusPct = (a.genusProbability * 100).round();
     // Species percentages look low when look-alike species of one genus share the probability;
     // the genus total shows how sure the model is about the group.
     final genusLine = a.genus == a.candidates.first.species.genus && a.genusProbability >= 0.5
-        ? '\nAll ${a.genus} species together: $genusPct.'
+        ? '\n${l.genusTotal(a.genus!, genusPct)}'
         : '';
     final (title, subtitle) = switch (a.verdict) {
-      Verdict.single => ('Most likely species', 'Other species remain possible.$genusLine'),
+      Verdict.single => (l.verdictSingle, '${l.verdictSingleSub}$genusLine'),
       Verdict.possible => (
-        'Possible species (${a.candidates.length})',
-        'The true species is in this list about ${(a.coverage * 100).round()}% of the time.'
-            '$genusLine',
+        l.verdictPossible(a.candidates.length),
+        '${l.verdictPossibleSub((a.coverage * 100).round())}$genusLine',
       ),
-      Verdict.genusOnly => (
-        'Probably a ${a.genus} species',
-        'The model is unsure about the species ($genusPct confidence for the genus).',
-      ),
-      Verdict.notMushroom => (
-        "This doesn't look like a mushroom",
-        'If it is one, photograph it closer, in focus and from the side so the cap and stem '
-            'show.',
-      ),
-      Verdict.unknown => (
-        'Not sure',
-        'This may not be a mushroom, or the species is not in the model. '
-            'Closest matches are shown below.',
-      ),
+      Verdict.genusOnly => (l.verdictGenus(a.genus!), l.verdictGenusSub(genusPct)),
+      Verdict.notMushroom => (l.verdictNotMushroom, l.verdictNotMushroomSub),
+      Verdict.unknown => (l.verdictUnknown, l.verdictUnknownSub),
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -113,52 +132,173 @@ class _VerdictHeader extends StatelessWidget {
   }
 }
 
-class _CandidateTile extends StatelessWidget {
-  const _CandidateTile(this.c);
+String _percent(double p) => '${(p * 100).toStringAsFixed(p < 0.1 ? 1 : 0)}%';
+
+String? _commonName(BuildContext context, Species s) {
+  final turkish = useTurkish(context);
+  final names = s.commonNames(turkish: turkish);
+  if (names.isEmpty) return null;
+  return s.namesMachineTranslated(turkish: turkish)
+      ? '${names.first} (${Species.machineTranslationLabel})'
+      : names.first;
+}
+
+/// "Typical look: red cap ✓ · spots · white stem ✓" (✓ = also seen in this photo).
+String? _typicalLine(BuildContext context, Species s, ModelMeta? meta, List<double> photoTraits) {
+  if (meta == null || meta.traits.isEmpty || s.traits.isEmpty) return null;
+  final typical = typicalTraits(s, meta).take(4).toList();
+  if (typical.isEmpty) return null;
+  final seen = {for (final k in seenTraits(photoTraits, meta)) meta.traits[k].id};
+  final turkish = useTurkish(context);
+  final parts = [
+    for (final t in typical)
+      seen.contains(t.id)
+          ? context.l10n.seenMark(t.label(turkish: turkish))
+          : t.label(turkish: turkish),
+  ];
+  return context.l10n.typicalLook(parts.join(' · '));
+}
+
+/// The most likely species, shown bigger than the rest.
+class _TopCandidate extends StatelessWidget {
+  const _TopCandidate(this.c, {required this.meta, required this.photoTraits});
   final Candidate c;
+  final ModelMeta? meta;
+  final List<double> photoTraits;
 
   @override
   Widget build(BuildContext context) {
     final s = c.species;
-    final names = s.commonNames(turkish: useTurkish(context));
+    final text = Theme.of(context).textTheme;
+    final name = _commonName(context, s);
+    final note = s.note(turkish: useTurkish(context));
+    final typical = _typicalLine(context, s, meta, photoTraits);
     return Card(
+      color: Theme.of(context).colorScheme.surfaceContainerHigh,
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: () => context.go('/species/${s.classIdx}'),
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: Column(
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      s.scientificName,
-                      style: const TextStyle(fontStyle: FontStyle.italic, fontSize: 16),
-                    ),
-                  ),
-                  Text('${(c.probability * 100).toStringAsFixed(c.probability < 0.1 ? 1 : 0)}%'),
-                ],
-              ),
-              if (names.isNotEmpty)
-                Text(
-                  s.namesMachineTranslated(turkish: useTurkish(context))
-                      ? '${names.first} (${Species.machineTranslationLabel})'
-                      : names.first,
+              if (s.photos.isNotEmpty) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: SpeciesPhotoImage(s.photos.first, width: 88, height: 88),
                 ),
-              const SizedBox(height: 6),
-              LinearProgressIndicator(value: c.probability),
-              const SizedBox(height: 8),
-              EdibilityBadge(s.edibility),
-              if (s.edibilityNote != null) ...[
-                const SizedBox(height: 6),
-                CautionNote(s.edibilityNote!),
+                const SizedBox(width: 12),
               ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            s.scientificName,
+                            style: text.titleLarge?.copyWith(fontStyle: FontStyle.italic),
+                          ),
+                        ),
+                        Text(_percent(c.probability), style: text.titleLarge),
+                      ],
+                    ),
+                    if (name != null) Text(name, style: text.titleSmall),
+                    const SizedBox(height: 6),
+                    LinearProgressIndicator(value: c.probability),
+                    const SizedBox(height: 8),
+                    EdibilityBadge(s.edibility),
+                    if (typical != null) ...[
+                      const SizedBox(height: 8),
+                      Text(typical, style: text.bodySmall),
+                    ],
+                    if (note != null) ...[const SizedBox(height: 6), CautionNote(note)],
+                  ],
+                ),
+              ),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+class _CandidateTile extends StatelessWidget {
+  const _CandidateTile(this.c, {required this.meta, required this.photoTraits});
+  final Candidate c;
+  final ModelMeta? meta;
+  final List<double> photoTraits;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = c.species;
+    final text = Theme.of(context).textTheme;
+    final name = _commonName(context, s);
+    final note = s.note(turkish: useTurkish(context));
+    final typical = _typicalLine(context, s, meta, photoTraits);
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => context.go('/species/${s.classIdx}'),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (s.photos.isNotEmpty) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: SpeciesPhotoImage(s.photos.first, width: 56, height: 56),
+                ),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            s.scientificName,
+                            style: const TextStyle(fontStyle: FontStyle.italic, fontSize: 16),
+                          ),
+                        ),
+                        Text(_percent(c.probability)),
+                      ],
+                    ),
+                    if (name != null) Text(name),
+                    const SizedBox(height: 6),
+                    LinearProgressIndicator(value: c.probability),
+                    const SizedBox(height: 8),
+                    EdibilityBadge(s.edibility),
+                    if (typical != null) ...[
+                      const SizedBox(height: 6),
+                      Text(typical, style: text.bodySmall),
+                    ],
+                    if (note != null) ...[const SizedBox(height: 6), CautionNote(note)],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WhyButton extends StatelessWidget {
+  const _WhyButton();
+
+  @override
+  Widget build(BuildContext context) => FilledButton.tonalIcon(
+    onPressed: () => context.push('/identify/why'),
+    icon: const Icon(Icons.visibility_outlined),
+    label: Text(context.l10n.whyButton),
+  );
 }

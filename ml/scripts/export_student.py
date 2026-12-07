@@ -5,10 +5,16 @@ Two steps (the LiteRT converter has no Windows wheels, so step 2 runs in WSL):
     calibrate  (Windows, GPU)  cached student embeddings (tune_inference.py embed), averaged over
                the test-time views -> temperature (val), deterministic RAPS threshold (val),
                mushroom-gate threshold (val) -> test report + $MANTAR_DATA/exports/model_meta.json
-    litert     (WSL, CPU)      student + head + tau * log-prior + temperature, and the mushroom
-               gate, in one graph -> app/assets/models/mantar.tflite (+ model_meta.json), with a
-               parity check. Output per view: [calibrated logits (C), gate logit]; the app averages
-               the views and applies the softmax (app/lib/ml/prediction.dart).
+    litert     (WSL, CPU)      two LiteRT models + model_meta.json in app/assets/models, with a
+               parity check against the PyTorch model:
+                 mantar_backbone.tflite  NHWC pixels in [0, 1] -> feature map (1, h, w, F)
+                 mantar_head.tflite      average-pooled features (1, F) -> [calibrated logits (C),
+                                         mushroom-gate logit, visual-trait logits (K)]
+               The app pools the feature map itself, so the head can also score feature maps with
+               regions left out: that is the on-device heatmap ("where did the model look?",
+               app/lib/ml/explain.dart). Per photo the app averages the views' head outputs and
+               applies the softmax (app/lib/ml/prediction.dart). Trait probes come from
+               train_traits.py.
 
 Examples:
     uv run python scripts/tune_inference.py embed  # then: ... evaluate
@@ -161,12 +167,12 @@ def calibrate(args: argparse.Namespace) -> None:
     print(f"wrote {META}")
 
 
-class AppModel(torch.nn.Module):
-    """Exactly what runs on the phone, once per test-time view: NHWC pixels in [0, 1] ->
-    [(head logits + tau * log prior) / temperature, mushroom-gate logit]. The app averages the
-    views and then applies the softmax, as calibrate() does."""
+class HeadModel(torch.nn.Module):
+    """Pooled backbone features (N, F) -> [(head logits + tau * log prior) / temperature,
+    mushroom-gate logit, trait logits]. Exactly the student's own head (timm's conv_head + norm,
+    then the projection into the teacher's embedding space), applied after the average pool."""
 
-    def __init__(self, student, head, log_prior: np.ndarray, meta: dict, gate: dict):
+    def __init__(self, student, head, log_prior, meta: dict, gate: dict, traits: dict):
         super().__init__()
         self.student, self.head = student, head
         prior = meta["prior_tau"] * torch.as_tensor(log_prior, dtype=torch.float32)
@@ -174,84 +180,142 @@ class AppModel(torch.nn.Module):
         self.temperature = meta["temperature"]
         self.register_buffer("gate_w", torch.as_tensor(gate["weight"], dtype=torch.float32))
         self.gate_b = float(gate["bias"])
+        self.register_buffer("trait_w", torch.as_tensor(traits["weight"], dtype=torch.float32))
+        self.register_buffer("trait_b", torch.as_tensor(traits["bias"], dtype=torch.float32))
+
+    def forward(self, pooled: torch.Tensor) -> torch.Tensor:
+        x = self.student.backbone.forward_head(pooled[:, :, None, None], pre_logits=True)
+        emb = self.student.proj(x)
+        logits = (self.head(emb)[0] + self.log_prior) / self.temperature
+        unit = F.normalize(emb, dim=-1)
+        gate = unit @ self.gate_w + self.gate_b
+        traits = unit @ self.trait_w.T + self.trait_b
+        return torch.cat([logits, gate[:, None], traits], dim=-1)
+
+
+class BackboneModel(torch.nn.Module):
+    """NHWC pixels in [0, 1] -> NHWC feature map, before the average pool."""
+
+    def __init__(self, student):
+        super().__init__()
+        self.student = student
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        emb = self.student(x.permute(0, 3, 1, 2))
-        logits = (self.head(emb)[0] + self.log_prior) / self.temperature
-        gate = F.normalize(emb, dim=-1) @ self.gate_w + self.gate_b
-        return torch.cat([logits, gate[:, None]], dim=-1)
+        s = self.student
+        x = (x.permute(0, 3, 1, 2) - s.mean) / s.std
+        return s.backbone.forward_features(x).permute(0, 2, 3, 1)
 
 
-def litert(args: argparse.Namespace) -> None:
+class AppModel(torch.nn.Module):
+    """The reference for parity: backbone -> average pool -> head, for one test-time view."""
+
+    def __init__(self, backbone: BackboneModel, head: HeadModel):
+        super().__init__()
+        self.backbone, self.head = backbone, head
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.head(self.backbone(x).mean(dim=(1, 2)))
+
+
+def convert(model: torch.nn.Module, sample: torch.Tensor, name: str, quant: str):
+    """PyTorch -> app/assets/models/<name>.tflite (optionally INT8 weights); returns the path."""
     import litert_torch  # only installed in the WSL export env (scripts/setup_export_wsl.sh)
 
-    meta = json.loads(META.read_text())
-    student, ck = load_student(meta["student"], "cpu")
-    head, head_ck = load_head(CHECKPOINTS / f"{ck['head']}.pt")
-    gate = torch.load(CHECKPOINTS / f"gate_{meta['student']}.pt", weights_only=False)
-    model = AppModel(student, head, head_ck["log_prior"], meta, gate).eval()
-    size = meta["input_size"]
-
     # The converter can't lower exact (erf) GELU; the tanh approximation differs by < 1e-3 per
-    # activation. Only the exported copy uses it - parity below is measured against `model`.
+    # activation. Only the exported copy uses it - parity is measured against the original.
     exported = copy.deepcopy(model)
     for m in exported.modules():
         if isinstance(m, torch.nn.GELU):
             m.approximate = "tanh"
-    fp32_path = EXPORTS / "mantar_fp32.tflite"
-    litert_torch.convert(exported, (torch.rand(1, size, size, 3),)).export(str(fp32_path))
+    fp32_path = EXPORTS / f"{name}_fp32.tflite"
+    litert_torch.convert(exported, (sample,)).export(str(fp32_path))
 
-    out_dir = APP_ASSETS / "models"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    final = out_dir / "mantar.tflite"
-    if args.quant == "none":
+    final = APP_ASSETS / "models" / f"{name}.tflite"
+    final.parent.mkdir(parents=True, exist_ok=True)
+    if quant == "none":
         shutil.copyfile(fp32_path, final)
     else:
         from ai_edge_quantizer import quantizer, recipe
 
         qt = quantizer.Quantizer(str(fp32_path))
-        qt.load_quantization_recipe(getattr(recipe, QUANT_RECIPES[args.quant])())
+        qt.load_quantization_recipe(getattr(recipe, QUANT_RECIPES[quant])())
         final.unlink(missing_ok=True)
         qt.quantize().export_model(str(final))
+    return final
 
-    parity = check_parity(model, final, size, args.parity_images)
-    size_mb = final.stat().st_size / 2**20
-    print(f"mantar.tflite ({args.quant}) {size_mb:.1f} MiB | " +
+
+def litert(args: argparse.Namespace) -> None:
+    meta = json.loads(META.read_text())
+    student, ck = load_student(meta["student"], "cpu")
+    head, head_ck = load_head(CHECKPOINTS / f"{ck['head']}.pt")
+    gate = torch.load(CHECKPOINTS / f"gate_{meta['student']}.pt", weights_only=False)
+    traits = torch.load(CHECKPOINTS / "traits_probe.pt", weights_only=False)
+    backbone = BackboneModel(student).eval()
+    head_model = HeadModel(student, head, head_ck["log_prior"], meta, gate, traits).eval()
+    model = AppModel(backbone, head_model).eval()
+    size = meta["input_size"]
+    with torch.no_grad():
+        fmap = backbone(torch.rand(1, size, size, 3))
+
+    paths = (
+        convert(backbone, torch.rand(1, size, size, 3), "mantar_backbone", args.quant),
+        convert(head_model, torch.rand(1, fmap.shape[-1]), "mantar_head", args.quant),
+    )
+    (APP_ASSETS / "models" / "mantar.tflite").unlink(missing_ok=True)  # old single-graph export
+    parity = check_parity(model, paths, size, args.parity_images, len(traits["traits"]))
+    size_mb = sum(p.stat().st_size for p in paths) / 2**20
+    print(f"backbone + head ({args.quant}) {size_mb:.1f} MiB | " +
           " | ".join(f"{k} {v:.4g}" for k, v in parity.items()))  # fmt: skip
 
     app_meta = {k: v for k, v in meta.items() if k != "test_report"} | {
+        "output": "split",
+        "feature_size": fmap.shape[1],
+        "feature_channels": fmap.shape[-1],
+        "traits": [
+            {k: t[k] for k in ("id", "en", "tr", "threshold", "photo")} for t in traits["traits"]
+        ],
         "quantization": args.quant,
         "tflite_mib": round(size_mb, 1),
         "parity": parity,
     }
-    (out_dir / "model_meta.json").write_text(json.dumps(app_meta, indent=1))
-    print(f"wrote {out_dir}")
+    (APP_ASSETS / "models" / "model_meta.json").write_text(json.dumps(app_meta, indent=1))
+    print(f"wrote {APP_ASSETS / 'models'}")
 
 
-def check_parity(model: AppModel, tflite_path, size: int, n: int) -> dict[str, float]:
-    """The shipped .tflite vs the exact PyTorch model on real validation images, preprocessed
-    the same way as in the app (resize + centre crop, [0, 1], NHWC)."""
+def check_parity(model: AppModel, paths, size: int, n: int, n_traits: int) -> dict[str, float]:
+    """The shipped backbone + head .tflite files, chained as in the app (average pool between
+    them), vs the exact PyTorch model on real validation images preprocessed the same way as in
+    the app (resize + centre crop, [0, 1], NHWC)."""
     from ai_edge_litert.interpreter import Interpreter
 
-    interp = Interpreter(model_path=str(tflite_path))
-    interp.allocate_tensors()
-    inp, out = interp.get_input_details()[0]["index"], interp.get_output_details()[0]["index"]
+    backbone, head = (Interpreter(model_path=str(p)) for p in paths)
+    backbone.allocate_tensors()
+    head.allocate_tensors()
+
+    def lite(x: np.ndarray) -> np.ndarray:
+        backbone.set_tensor(backbone.get_input_details()[0]["index"], x)
+        backbone.invoke()
+        fmap = backbone.get_tensor(backbone.get_output_details()[0]["index"])
+        head.set_tensor(head.get_input_details()[0]["index"], fmap.mean(axis=(1, 2)))
+        head.invoke()
+        return head.get_tensor(head.get_output_details()[0]["index"])
 
     full = load_manifest()
     df = full[(full["split"] == "val") & (full["class_idx"] >= 0)].sample(n, random_state=0)
     tf = student_transforms(size)[1]
     agree = hit_torch = hit_lite = 0
-    max_diff = max_gate_diff = 0.0
+    max_diff = max_gate_diff = max_trait_diff = 0.0
+    c = -1 - n_traits  # index of the gate logit
     for path, y in tqdm(zip(df["path"], df["class_idx"], strict=True), total=n, desc="parity"):
         x = load_image(path, tf).float().div(255).permute(1, 2, 0)[None]
         with torch.no_grad():
-            p_torch = o_torch = model(x)[0].numpy()
-        interp.set_tensor(inp, x.numpy())
-        interp.invoke()
-        o_lite = interp.get_tensor(out)[0]
-        # One centre view; class probabilities = softmax over everything but the gate logit.
-        p_torch, p_lite = softmax(p_torch[None, :-1])[0], softmax(o_lite[None, :-1])[0]
-        max_gate_diff = max(max_gate_diff, abs(float(o_lite[-1]) - float(o_torch[-1])))
+            o_torch = model(x)[0].numpy()
+        o_lite = lite(x.numpy())[0]
+        # One centre view; class probabilities = softmax over the class logits only.
+        p_torch, p_lite = softmax(o_torch[None, :c])[0], softmax(o_lite[None, :c])[0]
+        max_gate_diff = max(max_gate_diff, abs(float(o_lite[c]) - float(o_torch[c])))
+        trait_diff = float(np.abs(o_lite[c + 1 :] - o_torch[c + 1 :]).max())
+        max_trait_diff = max(max_trait_diff, trait_diff)
         agree += int(p_torch.argmax() == p_lite.argmax())
         hit_torch += int(p_torch.argmax() == y)
         hit_lite += int(p_lite.argmax() == y)
@@ -262,6 +326,7 @@ def check_parity(model: AppModel, tflite_path, size: int, n: int) -> dict[str, f
         "top1_litert": hit_lite / n,
         "max_prob_diff": max_diff,
         "max_gate_diff": max_gate_diff,
+        "max_trait_diff": max_trait_diff,
     }
 
 
@@ -277,7 +342,7 @@ def main() -> None:
     c.add_argument("--views", nargs="+", choices=TTA_VIEWS, default=["center"])
     c.add_argument("--gate-keep", type=float, default=0.98, help="share of val mushrooms accepted")
     c.set_defaults(run=calibrate)
-    lt = sub.add_parser("litert", help="convert to app/assets/models/mantar.tflite (WSL)")
+    lt = sub.add_parser("litert", help="convert to app/assets/models/*.tflite (WSL)")
     lt.add_argument("--parity-images", type=int, default=500)
     lt.add_argument("--quant", choices=["none", *QUANT_RECIPES], default="weight_int8")
     lt.set_defaults(run=litert)

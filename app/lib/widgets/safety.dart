@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../app/locale.dart';
 import '../app/theme.dart';
 import '../data/species.dart';
 
@@ -19,7 +20,7 @@ class EdibilityBadge extends StatelessWidget {
           Icon(style.icon, size: 14, color: style.foreground),
           const SizedBox(width: 4),
           Text(
-            edibility.label,
+            edibilityLabel(context.l10n, edibility),
             style: TextStyle(color: style.foreground, fontSize: 12, fontWeight: FontWeight.w600),
           ),
         ],
@@ -47,13 +48,17 @@ class ToxicWarning extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Possibly poisonous',
-                  style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                Text(
+                  context.l10n.toxicTitle,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'This mushroom may be one of: ${names.join(', ')}. Do not eat it.',
+                  context.l10n.toxicBody(names.join(', ')),
                   style: const TextStyle(color: Colors.white),
                 ),
               ],
@@ -88,8 +93,7 @@ class Disclaimer extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 12),
     child: Text(
-      'Never eat a wild mushroom based on this app. Identification from photos is '
-      'unreliable and many deadly species look like edible ones. Ask a local expert.',
+      context.l10n.disclaimer,
       textAlign: TextAlign.center,
       style: Theme.of(context).textTheme.bodySmall?.copyWith(fontStyle: FontStyle.italic),
     ),

@@ -1,0 +1,283 @@
+{
+  "@@locale": "en",
+  "navIdentify": "Identify",
+  "navSpecies": "Species",
+  "navAbout": "About",
+  "identifyTitle": "Identify",
+  "newPhoto": "New photo",
+  "startHeadline": "Photograph a mushroom",
+  "startHint": "Fill the frame with the mushroom, in focus and in daylight. Show the cap and, if possible, the gills and stem. Everything runs on your phone - no internet needed.",
+  "noModelStart": "No identification model is installed in this build yet. Photos are only checked for sharpness and exposure.",
+  "noModel": "No identification model is installed in this build yet.",
+  "takePhoto": "Take photo",
+  "chooseFromGallery": "Choose from gallery",
+  "errorUnreadable": "Could not read this image.",
+  "errorFailed": "Identification failed: {error}",
+  "@errorFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "qualityBlurry": "The photo looks blurry",
+  "qualityDark": "The photo is too dark",
+  "qualityBright": "The photo is overexposed",
+  "qualityHint": "Results may be unreliable - try another photo.",
+  "showClosestAnyway": "Show the closest mushroom matches anyway",
+  "verdictSingle": "Most likely species",
+  "verdictSingleSub": "Other species remain possible.",
+  "verdictPossible": "Possible species ({count})",
+  "@verdictPossible": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "verdictPossibleSub": "The true species is in this list about {percent}% of the time.",
+  "@verdictPossibleSub": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "verdictGenus": "Probably a {genus} species",
+  "@verdictGenus": {
+    "placeholders": {
+      "genus": {
+        "type": "String"
+      }
+    }
+  },
+  "verdictGenusSub": "The model is unsure about the species ({percent}% confidence for the genus).",
+  "@verdictGenusSub": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "verdictNotMushroom": "This doesn't look like a mushroom",
+  "verdictNotMushroomSub": "If it is one, photograph it closer, in focus and from the side so the cap and stem show.",
+  "verdictUnknown": "Not sure",
+  "verdictUnknownSub": "This may not be a mushroom, or the species is not in the model. Closest matches are shown below.",
+  "genusTotal": "All {genus} species together: {percent}%.",
+  "@genusTotal": {
+    "placeholders": {
+      "genus": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "otherPossibilities": "Other possibilities",
+  "closestMatches": "Closest matches",
+  "whyButton": "Why this result?",
+  "edibilityDeadly": "Deadly",
+  "edibilityPoisonous": "Poisonous",
+  "edibilityPsychoactive": "Psychoactive",
+  "edibilityCaution": "Caution",
+  "edibilityInedible": "Inedible",
+  "edibilityEdibleCooked": "Edible only when cooked",
+  "edibilityEdible": "Reported edible",
+  "edibilityUnknown": "Edibility unknown",
+  "toxicTitle": "Possibly poisonous",
+  "toxicBody": "This mushroom may be one of: {names}. Do not eat it.",
+  "@toxicBody": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "disclaimer": "Never eat a wild mushroom based on this app. Identification from photos is unreliable and many deadly species look like edible ones. Ask a local expert.",
+  "speciesTitle": "Species",
+  "searchHint": "Search scientific or common name",
+  "loadError": "Could not load species: {error}",
+  "@loadError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "noSpeciesFound": "No species found",
+  "unknownSpecies": "Unknown species",
+  "commonnessVeryCommon": "Very common",
+  "commonnessCommon": "Common",
+  "commonnessUncommon": "Uncommon",
+  "commonnessRare": "Rarely recorded",
+  "wikipediaSource": "Source: Wikipedia (CC BY-SA)",
+  "confusedWith": "Can be confused with",
+  "learnMore": "Learn more",
+  "observations": "{count} recorded observations worldwide (GBIF)",
+  "@observations": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "photoCredit": "Photo: {author}, {licence}",
+  "@photoCredit": {
+    "placeholders": {
+      "author": {
+        "type": "String"
+      },
+      "licence": {
+        "type": "String"
+      }
+    }
+  },
+  "photoCreditNoAuthor": "Photo: {licence}",
+  "@photoCreditNoAuthor": {
+    "placeholders": {
+      "licence": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutTitle": "About",
+  "aboutTagline": "Offline mushroom identification - a computer-vision course project.",
+  "language": "Language",
+  "languageSystem": "System",
+  "howItWorks": "How it works",
+  "howItWorksBody": "A MobileNetV4 network, distilled from a BioCLIP 2 foundation model, recognises {count} species. Instead of a single answer it shows a calibrated list of possible species that contains the true one about {percent}% of the time. If any of them is poisonous, a warning is shown first.",
+  "@howItWorksBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "dataCredits": "Data & credits",
+  "creditsBody": "• Training images: FungiTastic / Danish Fungi (CC BY-SA), FGVCx Fungi 2018 (CC BY-NC), iNaturalist 2021 (per-image Creative Commons licences)\n• Foundation model: BioCLIP 2 (Imageomics)\n• Taxonomy, common names, observation counts: GBIF.org\n• Edibility, names, lookalikes: Wikidata (CC0), FungiTastic, manual review\n• Descriptions: Wikipedia (CC BY-SA 4.0)\n• Visual traits: learned from FungiTastic image captions\nNon-commercial use only.",
+  "openSourceLicences": "Open-source licences",
+  "typicalLook": "Typical look: {traits}",
+  "@typicalLook": {
+    "placeholders": {
+      "traits": {
+        "type": "String"
+      }
+    }
+  },
+  "seenMark": "{trait} ✓",
+  "@seenMark": {
+    "placeholders": {
+      "trait": {
+        "type": "String"
+      }
+    }
+  },
+  "whyTitle": "Why this result?",
+  "whyComputing": "Analysing the photo…",
+  "whereLooked": "Where the model looked",
+  "whereLookedHint": "Coloured areas mattered most: hiding them from the model makes it less sure of {species}.",
+  "@whereLookedHint": {
+    "placeholders": {
+      "species": {
+        "type": "String"
+      }
+    }
+  },
+  "compareWith": "Compare with",
+  "compareNone": "None",
+  "contrastHint": "Orange areas speak for {a}, blue areas for {b}.",
+  "@contrastHint": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
+  "heatmapUnavailable": "The heatmap needs the newer model files.",
+  "seenInPhoto": "What the model sees in this photo",
+  "seenInPhotoHint": "Read from the photo by small detectors trained on 430,000 described mushroom photos. They can be wrong.",
+  "noTraitsSeen": "No distinctive trait stood out.",
+  "compareTitle": "How the candidates differ",
+  "compareHint": "● typical for the species (from its training photos), ◐ sometimes, ○ rarely. ✓ seen in your photo.",
+  "yourPhoto": "Your photo",
+  "noDifferences": "These candidates look alike in every trait the model knows - only details an expert checks (smell, spore print, microscopy) tell them apart.",
+  "pipelineTitle": "How the answer was made",
+  "pipelineQuality": "Image quality: sharpness {sharpness} (blurry below {min}), brightness {brightness}/255.",
+  "@pipelineQuality": {
+    "placeholders": {
+      "sharpness": {
+        "type": "int"
+      },
+      "min": {
+        "type": "int"
+      },
+      "brightness": {
+        "type": "int"
+      }
+    }
+  },
+  "pipelineViews": "{views} views of the photo (centre, mirrored, whole) at {size} px go through a MobileNetV4 network, which turns each into a {grid}×{grid} grid of visual features.",
+  "@pipelineViews": {
+    "placeholders": {
+      "views": {
+        "type": "int"
+      },
+      "size": {
+        "type": "int"
+      },
+      "grid": {
+        "type": "int"
+      }
+    }
+  },
+  "pipelineHead": "A classifier scores all {count} species. The scores are calibrated, so a percentage means what it says, and averaged over the views.",
+  "@pipelineHead": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "pipelineGatePass": "Mushroom check passed (score {score}, needs {threshold}).",
+  "@pipelineGatePass": {
+    "placeholders": {
+      "score": {
+        "type": "String"
+      },
+      "threshold": {
+        "type": "String"
+      }
+    }
+  },
+  "pipelineGateFail": "Mushroom check failed (score {score}, needs {threshold}).",
+  "@pipelineGateFail": {
+    "placeholders": {
+      "score": {
+        "type": "String"
+      },
+      "threshold": {
+        "type": "String"
+      }
+    }
+  },
+  "pipelineSet": "Species are added to the list until it holds the true species about {percent}% of the time: {count} here.",
+  "@pipelineSet": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "pipelineSafety": "If any species in the list is poisonous, the red warning comes first."
+}

@@ -137,6 +137,27 @@ void main() {
       expect(r.gate, closeTo(2, 1e-9));
     });
 
+    test('trait logits after the gate are averaged, then squashed', () {
+      const withTraits = ModelMeta(
+        inputSize: 224,
+        numClasses: 2,
+        qhat: 0.9,
+        rapsLambda: 0,
+        kReg: 0,
+        alpha: 0.1,
+        output: 'split',
+        traits: [
+          TraitInfo(id: 'cap_red', en: 'red cap', tr: 'kırmızı şapka', threshold: 0.3, photo: true),
+        ],
+      );
+      final r = combineViews([
+        Float32List.fromList([0, 0, 1, 2]),
+        Float32List.fromList([0, 0, 1, -2]),
+      ], withTraits);
+      expect(r.gate, closeTo(1, 1e-9));
+      expect(r.traits.single, closeTo(0.5, 1e-9));
+    });
+
     test('old probability models: plain average, no gate', () {
       const old = ModelMeta(
         inputSize: 224,

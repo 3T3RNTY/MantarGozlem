@@ -6,19 +6,21 @@ a progress file, so an interrupted run resumes where it stopped.
 Example:
     uv run python scripts/extract_features.py                      # BioCLIP 2 (ViT-L/14)
     uv run python scripts/extract_features.py --batch-size 128 --workers 8
+    uv run python scripts/extract_features.py --manifest extra   # add_extra_data.py images
 """
 
 import argparse
 import json
 
 import numpy as np
+import pandas as pd
 import torch
 from torch.utils.data import DataLoader, Subset
 from tqdm import tqdm
 
 from mantar.data import ManifestDataset, load_manifest
 from mantar.models import BACKBONES, load_backbone
-from mantar.paths import FEATURES
+from mantar.paths import FEATURES, PROCESSED
 
 
 def main() -> None:
@@ -27,15 +29,26 @@ def main() -> None:
     p.add_argument("--batch-size", type=int, default=128)
     p.add_argument("--workers", type=int, default=4, help="each costs ~2 GB Windows commit")
     p.add_argument("--save-every", type=int, default=50, help="batches between progress saves")
+    p.add_argument(
+        "--manifest",
+        choices=["main", "extra"],
+        default="main",
+        help="extra = processed/extra_manifest.parquet -> extra_feats.npy",
+    )
     args = p.parse_args()
 
     model, preprocess = load_backbone(args.model)
     model = model.cuda().half()
 
-    df = load_manifest()
+    prefix = "" if args.manifest == "main" else "extra_"
+    if args.manifest == "main":
+        df = load_manifest()
+    else:
+        df = pd.read_parquet(PROCESSED / "extra_manifest.parquet")
     out_dir = FEATURES / args.model
     out_dir.mkdir(parents=True, exist_ok=True)
-    feats_path, progress_path = out_dir / "feats.npy", out_dir / "progress.json"
+    feats_path = out_dir / f"{prefix}feats.npy"
+    progress_path = out_dir / f"{prefix}progress.json"
 
     with torch.no_grad():
         dim = model.encode_image(torch.zeros(1, 3, 224, 224, device="cuda").half()).shape[1]

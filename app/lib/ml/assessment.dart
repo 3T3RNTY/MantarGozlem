@@ -36,6 +36,8 @@ class Assessment {
     required this.coverage,
     this.genus,
     this.genusProbability = 0,
+    this.traits = const [],
+    this.gateLogit,
   });
 
   final Verdict verdict;
@@ -52,6 +54,13 @@ class Assessment {
   /// Calibrated probability that the true species is in [candidates] (1 - alpha).
   final double coverage;
 
+  /// Probability of each visual trait (ModelMeta.traits order) in the photo; empty without a
+  /// trait-capable model.
+  final List<double> traits;
+
+  /// Mean mushroom-gate logit (null without a gate); compared with ModelMeta.gateThreshold.
+  final double? gateLogit;
+
   bool get showToxicWarning => toxicCandidates.isNotEmpty;
 }
 
@@ -62,6 +71,7 @@ Future<Assessment> assess(
   required Future<List<Species>> Function(List<int> classIdx) lookup,
   required List<String> genusOfClass,
   double? gateLogit,
+  List<double> traits = const [],
 }) async {
   final set = predictionSet(probs, qhat: meta.qhat, lambda: meta.rapsLambda, kReg: meta.kReg);
   final species = await lookup(set);
@@ -93,5 +103,7 @@ Future<Assessment> assess(
     coverage: 1 - meta.alpha,
     genus: topGenus.key,
     genusProbability: topGenus.value,
+    traits: traits,
+    gateLogit: gateLogit,
   );
 }

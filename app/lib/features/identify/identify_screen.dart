@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../app/locale.dart';
 import '../../ml/classifier.dart';
 import 'identify_controller.dart';
 import 'picker_files.dart';
@@ -21,13 +22,15 @@ class IdentifyScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(identifyProvider);
     final hasModel = ref.watch(classifierProvider).value != null;
+    final l = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Identify'),
+        title: Text(l.identifyTitle),
         actions: [
+          const _LanguageMenu(),
           if (state is! IdentifyIdle)
             IconButton(
-              tooltip: 'New photo',
+              tooltip: l.newPhoto,
               icon: const Icon(Icons.refresh),
               onPressed: ref.read(identifyProvider.notifier).reset,
             ),
@@ -45,8 +48,11 @@ class IdentifyScreen extends ConsumerWidget {
             const Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()),
           ],
         ),
-        IdentifyFailed(:final message) => Center(
-          child: Padding(padding: const EdgeInsets.all(24), child: Text(message)),
+        IdentifyFailed(:final error) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(error == null ? l.errorUnreadable : l.errorFailed(error)),
+          ),
         ),
         IdentifyDone() => ResultView(result: state),
       },
@@ -63,43 +69,55 @@ class _Start extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final l = context.l10n;
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
         const Icon(Icons.forest_outlined, size: 72),
         const SizedBox(height: 12),
-        Text('Photograph a mushroom', style: text.headlineSmall, textAlign: TextAlign.center),
+        Text(l.startHeadline, style: text.headlineSmall, textAlign: TextAlign.center),
         const SizedBox(height: 8),
-        Text(
-          'Fill the frame with the mushroom, in focus and in daylight. Show the cap and, '
-          'if possible, the gills and stem. Everything runs on your phone - no internet needed.',
-          textAlign: TextAlign.center,
-          style: text.bodyMedium,
-        ),
+        Text(l.startHint, textAlign: TextAlign.center, style: text.bodyMedium),
         if (!hasModel) ...[
           const SizedBox(height: 16),
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(12),
-              child: Text(
-                'No identification model is installed in this build yet. '
-                'Photos are only checked for sharpness and exposure.',
-              ),
-            ),
+          Card(
+            child: Padding(padding: const EdgeInsets.all(12), child: Text(l.noModelStart)),
           ),
         ],
         const SizedBox(height: 24),
         FilledButton.icon(
           onPressed: onCamera,
           icon: const Icon(Icons.photo_camera),
-          label: const Text('Take photo'),
+          label: Text(l.takePhoto),
         ),
         const SizedBox(height: 12),
         OutlinedButton.icon(
           onPressed: onGallery,
           icon: const Icon(Icons.photo_library_outlined),
-          label: const Text('Choose from gallery'),
+          label: Text(l.chooseFromGallery),
         ),
+      ],
+    );
+  }
+}
+
+/// Quick language switch (the same setting as in About).
+class _LanguageMenu extends ConsumerWidget {
+  const _LanguageMenu();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = ref.watch(localeProvider)?.languageCode ?? '';
+    return PopupMenuButton<String>(
+      tooltip: context.l10n.language,
+      icon: const Icon(Icons.translate),
+      initialValue: current,
+      onSelected: (code) =>
+          ref.read(localeProvider.notifier).set(code.isEmpty ? null : Locale(code)),
+      itemBuilder: (context) => [
+        PopupMenuItem(value: '', child: Text(context.l10n.languageSystem)),
+        const PopupMenuItem(value: 'en', child: Text('English')),
+        const PopupMenuItem(value: 'tr', child: Text('Türkçe')),
       ],
     );
   }

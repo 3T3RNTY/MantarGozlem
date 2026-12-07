@@ -160,3 +160,41 @@ literal and wrong (Destroying angel → *Meleği yok etmek*, Turkey tail → *T�
 therefore marks them "(makine çevirisi)" and keeps the English names after them. Rows set to
 `reviewed=yes` lose the label. Untranslated outputs are skipped. Turkish names now: 106 native,
 1,024 machine-translated, 551 English fallback.
+
+## Explanations: heatmap, visual traits, reference photos (2026-12-07)
+
+**Split export.** The app model is now two LiteRT files: backbone (photo -> 7 x 7 x 960 feature
+map, 0.83 G MACs) and head (pooled features -> logits, gate, traits; 9.8 M MACs). The app does
+the average pool itself. Same total size (17.0 MiB, weight-only INT8), top-1 agreement with
+PyTorch 97 % (200 val images), max trait-logit difference 0.40.
+
+**Heatmap ("where did the model look").** Feature-space occlusion: leave one of the 49 cells
+out of the pool and re-run only the head, then plot the drop in each candidate's log-probability.
+"A vs B" plots the difference of the two logit drops. Exact for this non-linear head (CAM needs a
+linear one), no gradients needed, about 50 head passes per photo.
+
+**Visual traits** (`train_traits.py`). FungiTastic captions (VLM-written, ~630k) were parsed into
+57 trait labels: colour next to cap/stem/gills, and structures (pores, spots, bracket, ...).
+Negations are handled ("gills are not visible"), and only stem rings count as "ring" (captions
+mostly mean colour zones). Then one logistic probe per trait on the BioCLIP 2 embedding. AUROC is
+against caption labels on FungiTastic 2023, so it's a lower bound (captions omit visible things):
+
+| trait | AUROC teacher | AUROC student | unseen species |
+|---|---|---|---|
+| cap red / yellow / orange / purple | 0.96 / 0.94 / 0.95 / 0.98 | 0.96 / 0.94 / 0.95 / 0.98 | 0.96 / 0.96 / 0.97 / 1.00 |
+| stem white | 0.91 | 0.91 | 0.95 |
+| gills / pores | 0.88 / 0.83 | 0.87 / 0.83 | 0.77 / 0.65 |
+| bracket / on wood / honeycomb | 0.88 / 0.94 / 0.88 | 0.88 / 0.94 / 0.87 | 0.87 / 0.91 / 0.78 |
+| spots / scales | 0.78 / 0.77 | 0.77 / 0.77 | 0.69 / 0.69 |
+
+30 of 34 frequent traits pass AUROC >= 0.76 and are used for species profiles (the mean
+probability over each species' training photos, e.g. *Amanita muscaria*: red cap 52 %, spots
+50 %, white stem 32 %). Only the 28 with AUROC >= 0.82 are reported for a single photo. Spots
+and scales are too noisy per photo: a visual spot check showed mostly plain caps. The display
+threshold is the best F1 on val. In visual spot checks, "yellow cap" detections were about 11/12
+right and "pores" about half.
+
+**Reference photos** (`build_photos.py`). Two per species, 5,832 in all, 76.9 MiB at 320 px
+WebP q75. The first is the training image closest to the species' mean embedding (its most
+typical look), the second the most typical one with cosine < 0.85 to the first (another angle or
+form). Photos with a named photographer are preferred (iNaturalist; FGVCx after deduplication).

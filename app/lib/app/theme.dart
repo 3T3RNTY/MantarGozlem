@@ -1,9 +1,21 @@
 import 'package:flutter/material.dart';
 
 import '../data/species.dart';
+import '../l10n/app_localizations.dart';
 
-/// Whether to show Turkish species names / summaries (UI text itself is English for now).
+/// Whether the UI language is Turkish (also picks Turkish species names, notes and summaries).
 bool useTurkish(BuildContext context) => Localizations.localeOf(context).languageCode == 'tr';
+
+String edibilityLabel(AppLocalizations l, Edibility e) => switch (e) {
+  Edibility.deadly => l.edibilityDeadly,
+  Edibility.poisonous => l.edibilityPoisonous,
+  Edibility.psychoactive => l.edibilityPsychoactive,
+  Edibility.caution => l.edibilityCaution,
+  Edibility.inedible => l.edibilityInedible,
+  Edibility.edibleCooked => l.edibilityEdibleCooked,
+  Edibility.edible => l.edibilityEdible,
+  Edibility.unknown => l.edibilityUnknown,
+};
 
 ThemeData buildTheme(Brightness brightness) => ThemeData(
   useMaterial3: true,

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 /// One row of the bundled knowledge base (`assets/species.sqlite`, built by ml/scripts/build_kb.py).
 class Species {
   const Species({
@@ -14,6 +16,7 @@ class Species {
     this.commonNamesTrSource,
     this.edibilitySources,
     this.edibilityNote,
+    this.edibilityNoteTr,
     this.commonness,
     this.gbifOccurrences,
     this.lookalikes = const [],
@@ -24,6 +27,8 @@ class Species {
     this.inaturalist,
     this.gbif,
     this.wikidata,
+    this.traits = const {},
+    this.photos = const [],
   });
 
   final int classIdx;
@@ -41,6 +46,7 @@ class Species {
   final Edibility edibility;
   final String? edibilitySources;
   final String? edibilityNote;
+  final String? edibilityNoteTr;
   final String? commonness;
   final int? gbifOccurrences;
   final List<String> lookalikes;
@@ -51,6 +57,13 @@ class Species {
   final String? inaturalist;
   final String? gbif;
   final String? wikidata;
+
+  /// Typical visual traits: trait id -> mean probability over the species' training photos in
+  /// percent (ModelMeta.traits; missing = below 3 %).
+  final Map<String, int> traits;
+
+  /// Bundled reference photos (assets/photos, ml/scripts/build_photos.py).
+  final List<SpeciesPhoto> photos;
 
   factory Species.fromRow(Map<String, Object?> r) => Species(
     classIdx: _int(r['class_idx'])!,
@@ -66,6 +79,7 @@ class Species {
     edibility: Edibility.parse(r['edibility'] as String?),
     edibilitySources: r['edibility_sources'] as String?,
     edibilityNote: r['edibility_note'] as String?,
+    edibilityNoteTr: r['edibility_note_tr'] as String?,
     commonness: r['commonness'] as String?,
     gbifOccurrences: _int(r['gbif_occurrences']),
     lookalikes: _split(r['lookalikes'] as String?),
@@ -76,6 +90,17 @@ class Species {
     inaturalist: r['inaturalist'] as String?,
     gbif: r['gbif'] as String?,
     wikidata: r['wikidata'] as String?,
+    traits: r['traits'] == null
+        ? const {}
+        : (jsonDecode(r['traits'] as String) as Map<String, dynamic>).map(
+            (k, v) => MapEntry(k, (v as num).toInt()),
+          ),
+    photos: r['photos'] == null
+        ? const []
+        : [
+            for (final p in jsonDecode(r['photos'] as String) as List)
+              SpeciesPhoto.fromJson(p as Map<String, dynamic>),
+          ],
   );
 
   /// Common names for the UI language (Turkish falls back to English in the database).
@@ -91,6 +116,10 @@ class Species {
 
   String? summary({required bool turkish}) => turkish ? (summaryTr ?? summaryEn) : summaryEn;
 
+  /// Caution note from the manual review, in Turkish when available.
+  String? note({required bool turkish}) =>
+      turkish ? (edibilityNoteTr ?? edibilityNote) : edibilityNote;
+
   /// SQLite may hand back whole numbers as double (REAL columns), so accept any num.
   static int? _int(Object? v) => (v as num?)?.toInt();
 
@@ -98,22 +127,35 @@ class Species {
       s == null ? const [] : s.split('; ').where((e) => e.isNotEmpty).toList();
 }
 
+class SpeciesPhoto {
+  const SpeciesPhoto({required this.asset, this.author, this.licence});
+
+  final String asset;
+  final String? author;
+  final String? licence;
+
+  factory SpeciesPhoto.fromJson(Map<String, dynamic> j) => SpeciesPhoto(
+    asset: 'assets/photos/${j['file']}',
+    author: j['author'] as String?,
+    licence: j['licence'] as String?,
+  );
+}
+
 /// Edibility classes, most severe first (same order as EDIBILITY_ORDER in build_kb.py).
 enum Edibility {
-  deadly('deadly', 'Deadly'),
-  poisonous('poisonous', 'Poisonous'),
-  psychoactive('psychoactive', 'Psychoactive'),
-  caution('caution', 'Caution'),
-  inedible('inedible', 'Inedible'),
-  edibleCooked('edible_cooked', 'Edible only when cooked'),
-  edible('edible', 'Reported edible'),
-  unknown('unknown', 'Edibility unknown');
+  deadly('deadly'),
+  poisonous('poisonous'),
+  psychoactive('psychoactive'),
+  caution('caution'),
+  inedible('inedible'),
+  edibleCooked('edible_cooked'),
+  edible('edible'),
+  unknown('unknown');
 
-  const Edibility(this.dbValue, this.label);
+  const Edibility(this.dbValue);
 
   /// Value stored in species.sqlite.
   final String dbValue;
-  final String label;
 
   /// Species whose presence in a prediction set triggers the red warning.
   bool get isToxic => this == deadly || this == poisonous;

@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'app/locale.dart';
 import 'app/router.dart';
 import 'app/theme.dart';
 import 'features/identify/picker_files.dart';
+import 'l10n/app_localizations.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized(); // plugins (path_provider) are used before runApp
@@ -12,17 +13,18 @@ void main() {
   runApp(const ProviderScope(child: MantarGozlemApp()));
 }
 
-class MantarGozlemApp extends StatelessWidget {
+class MantarGozlemApp extends ConsumerWidget {
   const MantarGozlemApp({super.key});
 
   @override
-  Widget build(BuildContext context) => MaterialApp.router(
+  Widget build(BuildContext context, WidgetRef ref) => MaterialApp.router(
     title: 'MantarGozlem',
     theme: buildTheme(Brightness.light),
     darkTheme: buildTheme(Brightness.dark),
     routerConfig: router,
-    // UI text is English for now; the locale picks Turkish species names where available.
-    supportedLocales: const [Locale('en'), Locale('tr')],
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    // English / Turkish UI; the language also picks Turkish species names and summaries.
+    locale: ref.watch(localeProvider),
+    supportedLocales: AppLocalizations.supportedLocales,
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
   );
 }

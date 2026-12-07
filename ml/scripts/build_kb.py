@@ -5,11 +5,13 @@ One row per classifier class (taxonomy.parquet), keyed by class_idx and GBIF key
     translation (translate_names.py), then to English),
     taxonomy, edibility (most severe value over all sources, then manual review),
     caution notes, commonness (GBIF occurrence counts, global + per continent),
-    Wikipedia summaries (en/tr), lookalikes (Wikidata "different from"), links, sources.
+    Wikipedia summaries (en/tr), lookalikes (Wikidata "different from"), links, sources,
+    typical visual traits (train_traits.py) and reference photo credits (build_photos.py).
 
 Manual review lives in knowledge_base/edibility_overrides.csv (tracked in git):
-    a species row with `edibility` set replaces the automatic value; a `note` is shown as a
-    caution. A one-word name (a genus) attaches its note to every species of that genus.
+    a species row with `edibility` set replaces the automatic value; a `note` (and its Turkish
+    `note_tr`) is shown as a caution. A one-word name (a genus) attaches its note to every
+    species of that genus.
 
 All API responses are cached (see mantar.http), so re-runs are offline and fast.
 
@@ -29,9 +31,11 @@ from tqdm import tqdm
 from mantar.data import load_taxonomy
 from mantar.gbif import occurrence_counts, vernacular_names
 from mantar.http import get_json, pmap
-from mantar.paths import APP_ASSETS, KNOWLEDGE_BASE
+from mantar.paths import APP_ASSETS, CHECKPOINTS, KNOWLEDGE_BASE, PROCESSED
 
 OUT = APP_ASSETS / "species.sqlite"  # tracked in git: bundled with the app, works on clone
+TRAIT_PROFILES = CHECKPOINTS / "trait_profiles.parquet"  # from train_traits.py
+PHOTOS = PROCESSED / "photos.parquet"  # from build_photos.py
 OVERRIDES = KNOWLEDGE_BASE / "edibility_overrides.csv"
 MACHINE_NAMES = KNOWLEDGE_BASE / "common_names_tr_machine.csv"  # from translate_names.py
 
@@ -161,14 +165,40 @@ def wiki_summaries(urls: list[str], chunk: int = 20) -> dict[str, dict]:
     return out
 
 
-def load_overrides() -> tuple[dict[str, str], dict[str, str]]:
-    """({species: edibility}, {species or genus: note}) from the manual review file."""
+def trait_profiles() -> pd.Series:
+    """class_idx -> JSON {trait id: mean probability over the species' photos, in percent};
+    values below 3 % are left out (the app reads a missing trait as 0)."""
+    prof = (pd.read_parquet(TRAIT_PROFILES).set_index("class_idx") * 100).round().astype(int)
+    return prof.apply(
+        lambda r: json.dumps({k: v for k, v in r.items() if v >= 3}, separators=(",", ":")),
+        axis=1,
+    ).rename("traits")
+
+
+def photo_credits() -> pd.Series:
+    """class_idx -> JSON [{file, author, licence}] of the bundled reference photos."""
+    df = pd.read_parquet(PHOTOS).sort_values(["class_idx", "n"])
+    return (
+        df.groupby("class_idx")
+        .apply(
+            lambda g: json.dumps(g[["file", "author", "licence"]].to_dict("records")),
+            include_groups=False,
+        )
+        .rename("photos")
+    )
+
+
+def load_overrides() -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
+    """({species: edibility}, {species or genus: note}, {same: Turkish note}) from the manual
+    review file."""
     df = pd.read_csv(OVERRIDES, dtype=str).fillna("")
     bad = set(df["edibility"]) - set(EDIBILITY_ORDER) - {""}
     assert not bad, f"unknown edibility values in {OVERRIDES.name}: {bad}"
     edibility = {r.name: r.edibility for r in df.itertuples() if r.edibility}
     notes = {r.name: r.note for r in df.itertuples() if r.note}
-    return edibility, notes
+    notes_tr = {r.name: r.note_tr for r in df.itertuples() if r.note_tr}
+    assert notes_tr.keys() == notes.keys(), f"{OVERRIDES.name}: every note needs a note_tr"
+    return edibility, notes, notes_tr
 
 
 def load_machine_names() -> dict[str, tuple[str, bool]]:
@@ -210,7 +240,7 @@ def main() -> None:
     OUT.parent.mkdir(parents=True, exist_ok=True)
     tax = load_taxonomy()
     known = set(tax["species"])
-    override_edibility, notes = load_overrides()
+    override_edibility, notes, notes_tr = load_overrides()
     machine_names = load_machine_names()
 
     wd = wikidata(tax)
@@ -234,6 +264,7 @@ def main() -> None:
             edibility = override_edibility[t.species]
             ed_sources.add(f"manual:{edibility}")
         note = " ".join(n for n in (notes.get(t.genus), notes.get(t.species)) if n) or None
+        note_tr = " ".join(n for n in (notes_tr.get(t.genus), notes_tr.get(t.species)) if n) or None
 
         names_en = join_names(sorted(d.get("common_en", ())), vn.get("eng", []))
         names_tr = join_names(sorted(d.get("common_tr", ())), vn.get("tur", []))
@@ -264,6 +295,7 @@ def main() -> None:
                 "edibility": edibility,
                 "edibility_sources": "; ".join(sorted(ed_sources)) or None,
                 "edibility_note": note,
+                "edibility_note_tr": note_tr,
                 "gbif_occurrences": c.get("total"),
                 "continent_occurrences": json.dumps(c.get("continents", {})),
                 "lookalikes": "; ".join(sorted(d.get("diff", set()) & known)) or None,
@@ -281,6 +313,7 @@ def main() -> None:
     kb["commonness"] = commonness_tier(kb["gbif_occurrences"].fillna(0))
     # Nullable ints, so SQLite stores INTEGER instead of REAL (missing values made them floats).
     kb[["gbif_key", "gbif_occurrences"]] = kb[["gbif_key", "gbif_occurrences"]].astype("Int64")
+    kb = kb.join(trait_profiles(), on="class_idx").join(photo_credits(), on="class_idx")
 
     unmatched = set(override_edibility) | {n for n in notes if " " in n}
     if unmatched - known:
@@ -307,6 +340,16 @@ def main() -> None:
                 ("commonness", "GBIF occurrence counts (GBIF.org)"),
                 ("summary_en/tr", "Wikipedia page summaries (CC BY-SA 4.0)"),
                 ("lookalikes", "Wikidata P1889 (CC0)"),
+                (
+                    "traits",
+                    "probes on BioCLIP 2 embeddings trained on FungiTastic captions "
+                    "(ml/scripts/train_traits.py)",
+                ),
+                (
+                    "photos",
+                    "training images: iNaturalist 2021, FGVCx 2018, FungiTastic "
+                    "(per-photo licence and author in the photos column)",
+                ),
             ],
             columns=["fields", "source"],
         ).to_sql("sources", con, index=False)

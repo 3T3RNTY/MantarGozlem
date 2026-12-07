@@ -9,11 +9,13 @@ Loss = cosine(student emb, teacher emb)
      + ce_weight * logit-adjusted CE(student logits, label)
 
 Teacher targets come from the cached embeddings (extract_features.py): no teacher forward
-passes during training. Checkpoints every epoch; re-running the same command resumes.
+passes during training. --extra adds the deduplicated train-only images of add_extra_data.py.
+Checkpoints every epoch; re-running the same command resumes.
 
 Example:
     uv run python scripts/train_student.py --head head_bioclip2_mlp2048
     uv run python scripts/train_student.py --max-steps 200     # throughput check
+    uv run python scripts/train_student.py --size 256 --epochs 30 --extra --name student_mnv4m_v1
 """
 
 import argparse
@@ -21,6 +23,7 @@ import json
 import time
 
 import numpy as np
+import pandas as pd
 import torch
 import torch.nn.functional as F
 from timm.utils import ModelEmaV3
@@ -36,7 +39,7 @@ from mantar.data import (
 )
 from mantar.metrics import classification_report
 from mantar.models import StudentEncoder, load_head
-from mantar.paths import CHECKPOINTS, FEATURES
+from mantar.paths import CHECKPOINTS, FEATURES, PROCESSED
 
 
 @torch.no_grad()
@@ -76,6 +79,7 @@ def main() -> None:
     p.add_argument("--val-images", type=int, default=20000, help="val subset per epoch")
     p.add_argument("--workers", type=int, default=4, help="each costs ~2 GB Windows commit")
     p.add_argument("--max-steps", type=int, default=0, help=">0: stop early (benchmark)")
+    p.add_argument("--extra", action="store_true", help="add processed/extra_manifest.parquet")
     p.add_argument("--name", default="student_mnv4m")
     args = p.parse_args()
     torch.manual_seed(0)
@@ -93,8 +97,21 @@ def main() -> None:
     train_df = df[df["split"] == "train"]
     val_df = df[df["split"] == "val"].sample(min(args.val_images, (df["split"] == "val").sum()),
                                               random_state=0)  # fmt: skip
-    teacher_emb = torch.from_numpy(np.ascontiguousarray(feats[train_df["row"].to_numpy()])).cuda()
-    row_to_pos = torch.full((len(full),), -1, dtype=torch.long)
+    teacher_emb = torch.from_numpy(np.ascontiguousarray(feats[train_df["row"].to_numpy()]))
+    n_rows = len(full)
+    if args.extra:
+        # Extra images get row numbers after the main manifest (only used inside this script).
+        extra = pd.read_parquet(PROCESSED / "extra_manifest.parquet")
+        extra_feats = np.load(FEATURES / args.features / "extra_feats.npy")
+        keep = extra["keep"].to_numpy()
+        extra = extra[keep].assign(row=n_rows + np.arange(keep.sum()))
+        n_rows += len(extra)
+        train_df = pd.concat([train_df, extra[["row", "path", "class_idx", "genus_idx",
+                                               "family_idx"]]], ignore_index=True)  # fmt: skip
+        teacher_emb = torch.cat([teacher_emb, torch.from_numpy(extra_feats[keep])])
+        print(f"extra: {len(extra)} images")
+    teacher_emb = teacher_emb.cuda()
+    row_to_pos = torch.full((n_rows,), -1, dtype=torch.long)
     row_to_pos[torch.from_numpy(train_df["row"].to_numpy())] = torch.arange(len(train_df))
     row_to_pos = row_to_pos.cuda()
 

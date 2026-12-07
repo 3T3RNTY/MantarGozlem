@@ -52,18 +52,24 @@ Run from `ml/` with `py -m uv run python scripts/<step>.py`:
 
 | Step | Script | Output (under `data/` unless noted) |
 |---|---|---|
-| 1. Download | `download.py fungitastic --metadata --subset full`, `download.py inat2021`, `download.py coco` (optional, slow: `download.py negatives`) | `raw/` |
+| 1. Download | `download.py fungitastic --metadata --subset full`, `download.py inat2021`, `download.py coco` (optional, slow: `download.py negatives`); FGVCx 2018 into `raw/fgvcx2018` | `raw/` |
 | 2. Merge datasets | `build_manifest.py` | `processed/manifest.parquet`, `taxonomy.parquet` |
-| 3. Knowledge base | `build_kb.py`, then `translate_names.py` and `build_kb.py` again (Turkish names) | `app/assets/species.sqlite`, `knowledge_base/common_names_tr_machine.csv` |
-| 4. Teacher embeddings | `extract_features.py` (~80 min on an RTX 4060) | `features/bioclip2/feats.npy` |
+| 3. Teacher embeddings | `extract_features.py` (~80 min on an RTX 4060) | `features/bioclip2/feats.npy` |
+| 4. Extra training images | `add_extra_data.py prepare`, `extract_features.py --manifest extra`, `add_extra_data.py dedupe` | `processed/extra_manifest.parquet`, `features/bioclip2/extra_feats.npy` |
 | 5. Classifier head | `train_head.py --hidden 2048 --dropout 0.3` (~1 min) | `checkpoints/head_*.pt`, results JSON |
 | 6. Uncertainty | `eval_uncertainty.py --head head_bioclip2_mlp2048` | calibration / conformal / OOD JSON |
-| 7. Mobile student | `train_student.py` (~11 min/epoch, 12 epochs) | `checkpoints/student_mnv4m_best.pt` |
-| 8. Tune inference | `tune_inference.py embed` (~10 min), `tune_inference.py evaluate` | `checkpoints/student_views/`, `gate_*.pt`, `*_tuning.csv` |
-| 9. Calibrate student | `export_student.py calibrate --tau 0.5 --views center flip full --gate-keep 0.99` | `exports/model_meta.json` |
-| 10. LiteRT export (WSL) | see below | `app/assets/models/mantar.tflite` |
+| 7. Mobile student | `train_student.py --size 256 --extra --name student_mnv4m_v1` | `checkpoints/student_*_best.pt` |
+| 8. Tune inference | `tune_inference.py embed --student <name>` (~10 min), `tune_inference.py evaluate` | `checkpoints/student_views/`, `gate_*.pt`, `*_tuning.csv` |
+| 9. Calibrate student | `export_student.py calibrate --student <name> --tau 0.5 --views center flip full --gate-keep 0.99` | `exports/model_meta.json` |
+| 10. Visual traits | `train_traits.py labels` (captions -> labels), `train_traits.py train` (after step 8) | `checkpoints/traits_probe.pt`, `trait_profiles.parquet` |
+| 11. LiteRT export (WSL) | see below | `app/assets/models/mantar_backbone.tflite`, `mantar_head.tflite` |
+| 12. Reference photos | `build_photos.py` (2 per species, ~77 MB) | `app/assets/photos/`, `processed/photos.parquet` |
+| 13. Knowledge base | `build_kb.py`, then `translate_names.py` and `build_kb.py` again (Turkish names); needs steps 10 and 12 | `app/assets/species.sqlite`, `knowledge_base/common_names_tr_machine.csv` |
 
-The LiteRT converter has no Windows build, so step 10 runs in a small CPU-only WSL environment:
+Steps 4 and 7-13 run unattended with `bash ml/scripts/overnight.sh` (needs the GPU to
+itself for ~8 h).
+
+The LiteRT converter has no Windows build, so step 11 runs in a small CPU-only WSL environment:
 
 ```powershell
 wsl -d Ubuntu -- bash /mnt/c/<path>/MantarGozlem/ml/scripts/setup_export_wsl.sh      # once
@@ -79,10 +85,11 @@ cd app
 flutter pub get
 flutter run            # Android device with USB debugging
 flutter test           # unit tests for prediction sets and safety rules
-flutter test integration_test -d <device-id>   # runs the bundled model on the phone, prints latency
+flutter test integration_test -d <device-id>   # runs the bundled models on the phone, prints latency
 ```
 
 ## Data & licenses
 
-FungiTastic (CC BY-SA), iNaturalist 2021 (per-image CC licenses), COCO (CC BY), GBIF, Wikidata
-(CC0) and Wikipedia (CC BY-SA). Non-commercial use only; attributions will be listed in the app.
+FungiTastic (CC BY-SA), FGVCx Fungi 2018 (CC BY-NC), iNaturalist 2021 (per-image CC licenses),
+COCO (CC BY), GBIF, Wikidata (CC0) and Wikipedia (CC BY-SA). Non-commercial use only. Each
+reference photo in the app shows its photographer and licence.

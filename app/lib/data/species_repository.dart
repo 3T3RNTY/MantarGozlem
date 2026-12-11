@@ -81,6 +81,7 @@ class SpeciesRepository {
   }
 }
 
+/// Opened once per app run; screens await it.
 final speciesRepositoryProvider = FutureProvider<SpeciesRepository>(
   (ref) => SpeciesRepository.open(),
 );

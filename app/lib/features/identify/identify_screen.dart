@@ -8,6 +8,7 @@ import 'identify_controller.dart';
 import 'picker_files.dart';
 import 'result_view.dart';
 
+/// Identify tab: start screen (camera / gallery), progress, then the result (ResultView).
 class IdentifyScreen extends ConsumerWidget {
   const IdentifyScreen({super.key});
 

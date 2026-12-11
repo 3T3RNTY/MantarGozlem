@@ -38,6 +38,7 @@ int? photoMonth(img.Image photo) {
   }
 }
 
+/// Sharpness and brightness of a photo (instant feedback before the model runs).
 ImageQuality measureQuality(img.Image photo) {
   final small = img.grayscale(img.copyResize(photo, width: 256)); // keeps aspect ratio
   final w = small.width, h = small.height;
@@ -67,13 +68,8 @@ ImageQuality measureQuality(img.Image photo) {
 ///   center  resize (short side = size) + centre crop, as in training
 ///   flip    the centre crop mirrored
 ///   full    the whole photo squashed to size x size (keeps mushrooms near the edges)
-/// Normalisation (mean/std) is done inside the exported model.
-List<Float32List> toModelInputs(
-  img.Image photo,
-  int size,
-  List<String> views, {
-  bool nchw = false,
-}) {
+/// Returned as NHWC float tensors; normalisation (mean/std) is done inside the exported model.
+List<Float32List> toModelInputs(img.Image photo, int size, List<String> views) {
   img.Image? center;
   img.Image centerCrop() {
     final scale = size / (photo.width < photo.height ? photo.width : photo.height);
@@ -104,27 +100,21 @@ List<Float32List> toModelInputs(
           interpolation: img.Interpolation.average,
         ),
         _ => throw ArgumentError('unknown view $view'),
-      }, nchw),
+      }),
   ];
 }
 
-Float32List _toTensor(img.Image crop, bool nchw) {
+/// (size, size, 3) RGB in [0, 1], row-major: the backbone's NHWC input.
+Float32List _toTensor(img.Image crop) {
   final size = crop.width;
   final out = Float32List(3 * size * size);
-  final plane = size * size;
   for (var y = 0; y < size; y++) {
     for (var x = 0; x < size; x++) {
       final p = crop.getPixel(x, y);
-      final i = y * size + x;
-      if (nchw) {
-        out[i] = p.r / 255;
-        out[plane + i] = p.g / 255;
-        out[2 * plane + i] = p.b / 255;
-      } else {
-        out[3 * i] = p.r / 255;
-        out[3 * i + 1] = p.g / 255;
-        out[3 * i + 2] = p.b / 255;
-      }
+      final i = 3 * (y * size + x);
+      out[i] = p.r / 255;
+      out[i + 1] = p.g / 255;
+      out[i + 2] = p.b / 255;
     }
   }
   return out;

@@ -157,6 +157,7 @@ Float32List meanPool(Float32List fmap, int channels) {
   return out;
 }
 
+/// Loaded once; null when the app ships without model files.
 final classifierProvider = FutureProvider<Classifier?>((ref) async {
   final classifier = await Classifier.load();
   ref.onDispose(() => classifier?.close());

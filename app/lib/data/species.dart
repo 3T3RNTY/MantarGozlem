@@ -140,6 +140,7 @@ class Species {
       s == null ? const [] : s.split('; ').where((e) => e.isNotEmpty).toList();
 }
 
+/// A bundled reference photo with its photographer and licence (shown under the photo).
 class SpeciesPhoto {
   const SpeciesPhoto({required this.asset, this.author, this.licence});
 

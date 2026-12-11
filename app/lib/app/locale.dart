@@ -30,6 +30,7 @@ class LocaleController extends Notifier<Locale?> {
   }
 }
 
+/// The chosen UI language (null = the phone's), saved across launches.
 final localeProvider = NotifierProvider<LocaleController, Locale?>(LocaleController.new);
 
 /// Shorthand for the generated strings of the current UI language.

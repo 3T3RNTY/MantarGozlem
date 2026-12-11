@@ -26,6 +26,8 @@ String? _commonness(AppLocalizations l, String? value) => switch (value) {
   _ => value,
 };
 
+/// Everything the knowledge base knows about one species: photos, names, edibility and
+/// notes, typical visual traits, summary, lookalikes and links.
 class SpeciesDetailScreen extends ConsumerWidget {
   const SpeciesDetailScreen({super.key, required this.classIdx});
   final int classIdx;

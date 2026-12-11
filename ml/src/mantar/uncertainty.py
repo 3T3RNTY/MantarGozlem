@@ -4,8 +4,6 @@ import numpy as np
 import torch
 from sklearn.metrics import roc_auc_score
 
-from mantar.metrics import softmax
-
 
 def fit_temperature(logits: np.ndarray, y: np.ndarray, iters: int = 200) -> float:
     """Temperature scaling (Guo et al. 2017): one scalar minimising NLL on a held-out set."""
@@ -89,7 +87,3 @@ def ood_report(known_scores: np.ndarray, unknown_scores: np.ndarray) -> dict[str
         "fpr_at_95tpr": float((unknown_scores >= thr).mean()),
         "threshold_95tpr": float(thr),
     }
-
-
-def msp(logits: np.ndarray, t: float = 1.0) -> np.ndarray:
-    return softmax(logits / t).max(axis=1)

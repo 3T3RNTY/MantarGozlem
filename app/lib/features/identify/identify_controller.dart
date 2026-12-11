@@ -17,15 +17,18 @@ sealed class IdentifyState {
   const IdentifyState();
 }
 
+/// No photo yet: the start screen.
 class IdentifyIdle extends IdentifyState {
   const IdentifyIdle();
 }
 
+/// A photo is being analysed (shown with a progress indicator).
 class IdentifyBusy extends IdentifyState {
   const IdentifyBusy(this.photo);
   final Uint8List photo;
 }
 
+/// The photo couldn't be read, or identification threw.
 class IdentifyFailed extends IdentifyState {
   const IdentifyFailed({this.error, this.photo});
 
@@ -34,6 +37,7 @@ class IdentifyFailed extends IdentifyState {
   final Uint8List? photo;
 }
 
+/// The answer for one to [maxPhotos] photos of the same mushroom.
 class IdentifyDone extends IdentifyState {
   const IdentifyDone({
     required this.photo,
@@ -145,7 +149,6 @@ class IdentifyController extends Notifier<IdentifyState> {
   Future<_Photo?> _analyse(Uint8List photo, bool fromCamera) async {
     final classifier = await ref.read(classifierProvider.future);
     final size = classifier?.meta.inputSize ?? 224;
-    final nchw = classifier?.meta.nchw ?? false;
     final views = classifier?.meta.views ?? const ['center'];
 
     // Decoding/resizing a 12 MP photo takes a while: keep it off the UI isolate.
@@ -154,7 +157,7 @@ class IdentifyController extends Notifier<IdentifyState> {
       if (decoded == null) return null;
       return (
         measureQuality(decoded),
-        toModelInputs(decoded, size, views, nchw: nchw),
+        toModelInputs(decoded, size, views),
         decoded.width / decoded.height,
         photoMonth(decoded),
       );
@@ -218,6 +221,7 @@ class IdentifyController extends Notifier<IdentifyState> {
   }
 }
 
+/// The identify tab's state; kept while the user browses other tabs.
 final identifyProvider = NotifierProvider<IdentifyController, IdentifyState>(
   IdentifyController.new,
 );

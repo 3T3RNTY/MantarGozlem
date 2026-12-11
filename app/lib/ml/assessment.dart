@@ -21,6 +21,7 @@ enum Verdict {
   notMushroom,
 }
 
+/// One species in the prediction set, with its calibrated probability.
 class Candidate {
   const Candidate(this.species, this.probability);
   final Species species;

@@ -24,9 +24,6 @@ import 'model_meta.dart';
       mean[i] += o[i] / outputs.length;
     }
   }
-  if (meta.output == 'probs') {
-    return (probs: Float32List.fromList(mean), gate: null, traits: const <double>[]);
-  }
   for (var i = 0; i < n; i++) {
     mean[i] = mean[i] / temperature + (prior?[i] ?? 0);
   }

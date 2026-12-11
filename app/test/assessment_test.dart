@@ -151,7 +151,6 @@ void main() {
         rapsLambda: 0,
         kReg: 0,
         alpha: 0.1,
-        output: 'logits_gate',
         gateThreshold: 0,
       );
       final probs = Float32List.fromList([0.01, 0.97, 0.01, 0.01]);
@@ -172,7 +171,6 @@ void main() {
       rapsLambda: 0,
       kReg: 0,
       alpha: 0.1,
-      output: 'logits_gate',
     );
 
     test('averages logits before the softmax, and the gate logit', () {
@@ -229,7 +227,6 @@ void main() {
         rapsLambda: 0,
         kReg: 0,
         alpha: 0.1,
-        output: 'split',
         traits: [
           TraitInfo(id: 'cap_red', en: 'red cap', tr: 'kırmızı şapka', threshold: 0.3, photo: true),
         ],
@@ -240,22 +237,6 @@ void main() {
       ], withTraits);
       expect(r.gate, closeTo(1, 1e-9));
       expect(r.traits.single, closeTo(0.5, 1e-9));
-    });
-
-    test('old probability models: plain average, no gate', () {
-      const old = ModelMeta(
-        inputSize: 224,
-        numClasses: 2,
-        qhat: 0.9,
-        rapsLambda: 0,
-        kReg: 0,
-        alpha: 0.1,
-      );
-      final r = combineViews([
-        Float32List.fromList([0.2, 0.8]),
-      ], old);
-      expect(r.probs[1], closeTo(0.8, 1e-6));
-      expect(r.gate, isNull);
     });
   });
 }

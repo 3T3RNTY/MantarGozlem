@@ -6,6 +6,7 @@ import '../l10n/app_localizations.dart';
 /// Whether the UI language is Turkish (also picks Turkish species names, notes and summaries).
 bool useTurkish(BuildContext context) => Localizations.localeOf(context).languageCode == 'tr';
 
+/// Localised name of an edibility class (filter chips, badges).
 String edibilityLabel(AppLocalizations l, Edibility e) => switch (e) {
   Edibility.deadly => l.edibilityDeadly,
   Edibility.poisonous => l.edibilityPoisonous,
@@ -17,6 +18,7 @@ String edibilityLabel(AppLocalizations l, Edibility e) => switch (e) {
   Edibility.unknown => l.edibilityUnknown,
 };
 
+/// Material 3 theme from the moss-green seed colour, for light and dark mode.
 ThemeData buildTheme(Brightness brightness) => ThemeData(
   useMaterial3: true,
   colorScheme: ColorScheme.fromSeed(

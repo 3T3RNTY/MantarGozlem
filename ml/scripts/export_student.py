@@ -261,7 +261,6 @@ def litert(args: argparse.Namespace) -> None:
         convert(backbone, torch.rand(1, size, size, 3), "mantar_backbone", args.quant),
         convert(head_model, torch.rand(1, fmap.shape[-1]), "mantar_head", args.quant),
     )
-    (APP_ASSETS / "models" / "mantar.tflite").unlink(missing_ok=True)  # old single-graph export
     parity = check_parity(model, paths, size, args.parity_images, len(traits["traits"]))
     size_mb = sum(p.stat().st_size for p in paths) / 2**20
     print(f"backbone + head ({args.quant}) {size_mb:.1f} MiB | " +

@@ -5,6 +5,7 @@ import '../app/theme.dart';
 import '../data/species.dart';
 import '../ml/assessment.dart';
 
+/// Coloured edibility label. Deliberately never green: nothing is shown as "safe".
 class EdibilityBadge extends StatelessWidget {
   const EdibilityBadge(this.edibility, {super.key});
   final Edibility edibility;
@@ -139,6 +140,7 @@ class CautionNote extends StatelessWidget {
   );
 }
 
+/// The fixed "never eat a mushroom based on this app" text, on every result.
 class Disclaimer extends StatelessWidget {
   const Disclaimer({super.key});
 

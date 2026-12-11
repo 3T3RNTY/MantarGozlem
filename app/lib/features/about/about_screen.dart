@@ -5,6 +5,7 @@ import '../../app/locale.dart';
 import '../../ml/classifier.dart';
 import '../../widgets/safety.dart';
 
+/// Language setting, disclaimer, how the model works, model facts and data credits.
 class AboutScreen extends ConsumerWidget {
   const AboutScreen({super.key});
 

@@ -19,12 +19,12 @@ knowledge_base/cache/
 *.parquet
 *.sqlite
 *.sqlite-journal
-# ...except the app's knowledge base: small (~2 MB) and needed by anyone who clones the repo
+# ...except the app's knowledge base: small (~3 MB) and needed by anyone who clones the repo
 !app/assets/species.sqlite
-# Exported models are produced by ml/scripts/export_student.py (not tracked yet)
+# Exported models (~18 MB) are produced by ml/scripts/export_student.py and app_rules.py
 app/assets/models/*
 !app/assets/models/.gitkeep
-# Reference photos (~77 MB) are produced by ml/scripts/build_photos.py
+# Reference photos (~90 MB) are produced by ml/scripts/build_photos.py
 app/assets/photos/*
 !app/assets/photos/.gitkeep
 
@@ -64,6 +64,8 @@ htmlcov/
 .pub-cache/
 .pub/
 /app/build/
+**/android/build/
+**/android/app/build/
 **/android/.gradle/
 **/android/local.properties
 **/android/app/release/

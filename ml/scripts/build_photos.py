@@ -19,7 +19,6 @@ Example:
 
 import argparse
 import json
-import shutil
 
 import numpy as np
 import pandas as pd
@@ -92,8 +91,11 @@ def main() -> None:
     args = p.parse_args()
 
     df, emb = candidates(args.features)
-    shutil.rmtree(OUT, ignore_errors=True)
-    OUT.mkdir(parents=True)
+    # Replace the old photos but keep the folder's .gitkeep: pubspec.yaml lists assets/photos/,
+    # so a fresh clone needs the (otherwise empty) folder to build.
+    OUT.mkdir(parents=True, exist_ok=True)
+    for old in OUT.glob("*.webp"):
+        old.unlink()
     rows = []
     for c, idx in tqdm(df.groupby("class_idx").groups.items(), desc="photos"):
         idx = np.asarray(idx)

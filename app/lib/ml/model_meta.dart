@@ -2,7 +2,13 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
-/// Inference settings written next to the model by ml/scripts/export_student.py.
+/// Inference settings written next to the models (assets/models/model_meta.json) by
+/// ml/scripts/export_student.py and ml/scripts/app_rules.py.
+///
+/// The model comes in two LiteRT files (see Classifier): a backbone, NHWC pixels in [0, 1] ->
+/// feature map, and a head, average-pooled features -> [calibrated class logits (numClasses),
+/// mushroom-gate logit, trait logits (traits.length)]. The class prior and the temperature are
+/// already applied inside the head; prediction.dart averages the views and applies the softmax.
 class ModelMeta {
   const ModelMeta({
     required this.inputSize,
@@ -11,8 +17,6 @@ class ModelMeta {
     required this.rapsLambda,
     required this.kReg,
     required this.alpha,
-    this.nchw = false,
-    this.output = 'probs',
     this.views = const ['center'],
     this.gateThreshold,
     this.featureSize = 0,
@@ -27,16 +31,6 @@ class ModelMeta {
 
   final int inputSize;
   final int numClasses;
-
-  /// Input tensor layout: true = (1, 3, H, W), false = (1, H, W, 3).
-  final bool nchw;
-
-  /// What the model outputs: 'probs' = calibrated class probabilities (first export);
-  /// 'logits_gate' = calibrated class logits (prior + temperature applied) followed by one
-  /// mushroom-gate logit; 'split' = a backbone model (photo -> feature map) and a head model
-  /// (pooled features -> calibrated logits, gate logit, trait logits). See prediction.dart
-  /// (combineViews) and explain.dart.
-  final String output;
 
   /// Feature map of the split backbone: featureSize x featureSize cells of featureChannels.
   final int featureSize;
@@ -74,8 +68,6 @@ class ModelMeta {
   factory ModelMeta.fromJson(Map<String, dynamic> j) => ModelMeta(
     inputSize: j['input_size'] as int,
     numClasses: j['num_classes'] as int,
-    nchw: j['layout'] == 'NCHW',
-    output: j['output'] as String? ?? 'probs',
     views: (j['views'] as List?)?.cast<String>() ?? const ['center'],
     gateThreshold: (j['gate_threshold'] as num?)?.toDouble(),
     featureSize: j['feature_size'] as int? ?? 0,

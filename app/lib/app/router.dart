@@ -8,6 +8,8 @@ import '../features/identify/explain_screen.dart';
 import '../features/identify/identify_screen.dart';
 import 'locale.dart';
 
+/// Three tabs (identify, species, about), each with its own navigation stack:
+///   /identify (/why = explanation screen), /species (/:classIdx = detail), /about
 final router = GoRouter(
   initialLocation: '/identify',
   routes: [

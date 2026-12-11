@@ -4,6 +4,7 @@ import 'model_meta.dart';
 /// How often a trait shows on a species' photos, relative to the trait's detection threshold.
 enum TraitLevel { typical, sometimes, rare }
 
+/// How typical trait [t] is for species [s], from its training-photo profile.
 TraitLevel traitLevel(Species s, TraitInfo t) {
   final share = (s.traits[t.id] ?? 0) / 100;
   if (share >= t.threshold) return TraitLevel.typical;

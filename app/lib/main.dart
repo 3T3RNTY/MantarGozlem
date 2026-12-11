@@ -7,12 +7,14 @@ import 'app/theme.dart';
 import 'features/identify/picker_files.dart';
 import 'l10n/app_localizations.dart';
 
+/// Entry point. Screens live in features/, the on-device model in ml/, data in data/.
 void main() {
   WidgetsFlutterBinding.ensureInitialized(); // plugins (path_provider) are used before runApp
   cleanupPickerCache(); // not awaited: startup shouldn't wait for file deletion
   runApp(const ProviderScope(child: MantarGozlemApp()));
 }
 
+/// Root widget: theme, router and the chosen language.
 class MantarGozlemApp extends ConsumerWidget {
   const MantarGozlemApp({super.key});
 

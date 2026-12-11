@@ -198,3 +198,119 @@ right and "pores" about half.
 WebP q75. The first is the training image closest to the species' mean embedding (its most
 typical look), the second the most typical one with cosine < 0.85 to the first (another angle or
 form). Photos with a named photographer are preferred (iNaturalist; FGVCx after deduplication).
+
+## Mobile student v1: 256 px + FGVCx 2018 (2026-12-11, `overnight.sh`)
+
+Same recipe as v0 with two changes: 256 px input (8 x 8 feature map) and extra training images
+from FGVCx 2018. FGVCx is the same Danish atlas as FungiTastic, so its images were embedded with
+BioCLIP 2 and dropped at cosine >= 0.95 to any FungiTastic photo: 13,713 of 85,463 kept.
+13 epochs, ~470 img/s, ~20 min per epoch.
+
+Val top-1 per epoch: 51.7 → 58.8 → 61.6 → 63.7 → 64.9 → 65.9 → 66.7 → 67.6 → 68.6 → 69.3 → 69.5
+→ 69.9 → 69.8 (v0 ended at 68.8). The best epoch (12) is shipped.
+
+Training pitfall: on Windows (WDDM) the 8 GB GPU does not run out of memory. The driver pages the
+excess into shared system RAM instead, and training ran ~20x slower from the third epoch after each
+start (GPU "100 %" busy at 33 W). PyTorch's cache grew at every evaluation. Fixed in
+`train_student.py` with `--vram-fraction 0.9` and `empty_cache()` after evaluation: steady 7.0 GB.
+`overnight.sh` now records finished steps and resumes after an interruption.
+
+Test, all test images, shipped settings (`calibrate --tau 0.5 --views center flip full --gate-keep 0.99`):
+
+| | v0 (shipped 12-05) | **v1** |
+|---|---|---|
+| top-1 / top-5 | 69.6 / 87.0 | **70.6 / 87.7** |
+| FungiTastic 2023 / iNat2021 top-1 | 69.4 / 74.4 | **70.4 / 74.8** |
+| genus / family acc | 78.7 / – | **79.7 / 83.5** |
+| macro-F1 | – | 43.5 |
+| toxic→non-toxic | 17.3 % | **16.8 %** |
+| toxic warning rate / false toxic alarm | 96.6 % / 8.1 % | 96.5 % / **7.6 %** |
+| conformal coverage, set size mean / median | 89.7 %, 6.3 / 2 | 89.7 %, **5.9** / 2 |
+| ECE after temperature scaling | 0.009 | **0.008** (T = 0.75) |
+| gate: mushrooms kept / unseen kept / COCO rejected | 98.9 / 98.5 / 99.4 % | 98.9 / 98.5 / 99.2 % |
+| unseen-species OOD AUROC (energy) | 0.874 | **0.831** |
+
+The student gains 1 point top-1 and its prediction sets get smaller. The teacher is still 7 points
+ahead (77.8). Unseen-species detection by energy got worse, but the mushroom gate (a separate
+classifier) is unchanged. Visual traits: 30 of 34 again pass AUROC >= 0.76 on the new student.
+
+LiteRT (weight-only INT8, split backbone + head): 17.0 MiB, top-1 70.6 PyTorch vs 70.2 LiteRT,
+**98 % top-1 agreement** (v0 96.6 %), max gate-logit difference 0.48.
+
+On-device (SM-G780G, `flutter test integration_test`, plugged in over USB): backbone 46 ms, head
+12 ms, **72 ms per view** through the app's isolate (≈ 0.2 s for the 3 views), occlusion heatmap
+336 ms. The ~350 ms per view measured on 12-05 is not reproduced. The prime core was capped at
+1.75 GHz in both runs, so the cause is still unknown (thermal state or a background load).
+
+Reference photos rebuilt with FGVCx photographers: 5,811 photos (FungiTastic 2,946, FGVCx 2,444,
+iNat 421), 91 MB. The arm64 release APK is now **121.5 MB** (v0: 59 MB), almost all of it photos.
+
+## App rules: safety cautions, several photos, month prior (2026-12-11, `app_rules.py`)
+
+Measured with the app's own maths (calibrated logits averaged over the shipped views, deterministic
+RAPS sets) on cached student outputs, CPU only. "Toxic" below = deadly or poisonous in the
+knowledge base, i.e. what the app's red warning uses.
+
+**Safety cautions.** v1 shows the red warning when a deadly/poisonous species is in the prediction
+set. v2 adds an orange caution when a set member belongs to a genus with deadly species (11
+genera, 214 species: the 9 genera with a species rated deadly, plus *Conocybe* and *Pholiotina*,
+which have amatoxin species) or has a deadly/poisonous lookalike outside the set
+(`knowledge_base/lookalikes.csv`: 37 classic confusions such as *Kuehneromyces mutabilis* /
+*Galerina marginata*, *Agaricus* / *Amanita phalloides*, chanterelle / *Omphalotus*). Test images
+with a warning, by the true species' rating:
+
+| | toxic (8,908) | deadly (1,133) | edible (24,096) | other (62,418) |
+|---|---|---|---|---|
+| red (v1) | 97.3 % | 97.2 % | 15.0 % | 11.4 % |
+| orange: risky genus | 15.8 % | 32.8 % | 13.2 % | 10.4 % |
+| orange: toxic lookalike | 5.5 % | 7.3 % | 22.0 % | 4.2 % |
+| **red or orange (v2)** | **98.2 %** | **99.1 %** | 36.0 % | 17.9 % |
+
+Deadly photos without any warning: 32 → 10. The extra cautions on edible photos are mostly
+edible *Amanita* (*A. rubescens*, *A. fulva*) and *Cortinarius* species, and edible species with
+a classic toxic lookalike, i.e. exactly where a photo shouldn't be trusted. They are orange, not
+red. The toxic photos still missed are mostly species whose "poisonous" rating is debatable
+(*Imleria badia*, *Laetiporus sulphureus*, *Coprinellus micaceus*). "Toxic→non-toxic 16.8 %" in
+the tables above is top-1 only; the app warns from the whole prediction set.
+
+Also in the app: unknown edibility is shown as "Edibility unknown – don't eat" (light orange),
+and 14 garbled machine translations of poisonous species' names (e.g. "Kokulu" = fragrant for
+"Stinking Dapperling") were rejected, so the English name is shown instead.
+
+**Several photos of one mushroom.** FungiTastic test observations often have several photos
+(cap, gills, stem). The app now lets the user add up to 3 photos and averages the logits of all
+their views. Averages of different photos are flatter, so a temperature per photo count is fitted
+on val observations (T = 0.771 for 2, 0.704 for 3); the single-photo conformal threshold is kept.
+
+| test observations | photos | top-1 | top-5 | ECE | coverage | set size | toxic warned |
+|---|---|---|---|---|---|---|---|
+| ≥ 2 photos (25,014) | 1 | 69.0 | 87.1 | 0.012 | 89.3 % | 6.1 | 98.1 % |
+| | **2** | **80.8** | **94.6** | 0.015 | 94.1 % | **3.7** | **98.5 %** |
+| ≥ 3 photos (10,844) | 1 | 61.5 | 81.2 | 0.028 | 85.1 % | 7.7 | 97.4 % |
+| | 2 | 74.9 | 91.3 | – | – | – | – |
+| | **3** | **79.7** | **94.6** | 0.021 | 94.4 % | **4.0** | **98.8 %** |
+
+(Without the temperature the average is under-confident: ECE 0.09-0.13. A conformal threshold
+refitted for 2 photos gives 90 % coverage with 2.3 species, but warns on only 97.4 % of toxic
+photos, so the app keeps the more conservative single-photo threshold.) Several photos are by far
+the largest accuracy gain available: +12 points with 2 photos, +18 with 3.
+
+**Month prior.** log p(month | species) from the training images' dates (southern-hemisphere
+photos shifted by 6 months), smoothed over neighbouring months and shrunk towards the genus with
+20 pseudo-observations; added to the logits with weight 0.75 (val sweep: weights 0-1 x shrinkage
+5-100). The month comes from the photo's EXIF date, or today for camera shots; without a date
+the app skips it. 137 KiB (`month_prior.bin`).
+
+| test | top-1 | top-5 | ECE | coverage | set size | toxic warned |
+|---|---|---|---|---|---|---|
+| FungiTastic, without | 70.4 | 87.5 | 0.008 | 89.6 % | 5.9 | 98.2 % |
+| FungiTastic, **with month** | **71.3** | **88.1** | 0.013 | 89.8 % | **5.4** | 98.2 % |
+| iNat2021 (worldwide), without | 74.8 | 93.8 | 0.021 | 93.3 % | 4.5 | 98.1 % |
+| iNat2021, with month | 75.0 | 93.6 | 0.025 | 93.3 % | 4.6 | 98.6 % |
+
+A small gain on the (Danish) FungiTastic test and neutral worldwide. The conformal threshold
+refitted with the prior is 0.8904 vs 0.8897, so the app keeps one threshold. Caveat: the prior
+is learned mostly from Denmark; seasons elsewhere (e.g. Turkey's autumn/spring peaks) can differ,
+which is why its weight is below 1.
+
+`overnight.sh` re-runs these steps after calibration (calibrate rewrites model_meta.json).

@@ -60,6 +60,56 @@ void main() {
       expect(a.toxicCandidates.single.species.genus, 'Amanita');
     });
 
+    test('orange caution: risky genus and toxic lookalikes outside the set', () async {
+      final risky = [
+        const Species(
+          classIdx: 0,
+          scientificName: 'Amanita rubescens',
+          genus: 'Amanita',
+          edibility: Edibility.edibleCooked,
+          genusRisk: 'deadly',
+          toxicLookalikes: ['Amanita pantherina'],
+        ),
+        const Species(
+          classIdx: 1,
+          scientificName: 'Kuehneromyces mutabilis',
+          genus: 'Kuehneromyces',
+          edibility: Edibility.edible,
+          toxicLookalikes: ['Galerina marginata'],
+        ),
+        const Species(
+          classIdx: 2,
+          scientificName: 'Galerina marginata',
+          genus: 'Galerina',
+          edibility: Edibility.deadly,
+          genusRisk: 'deadly',
+        ),
+        _sp(3, 'Boletus', Edibility.edible),
+      ];
+      Future<Assessment> run(List<double> p) => assess(
+        Float32List.fromList(p),
+        meta,
+        lookup: (ids) async => [for (final i in ids) risky[i]],
+        genusOfClass: [for (final s in risky) s.genus],
+      );
+
+      final a = await run([0.6, 0.35, 0.02, 0.03]); // set: Amanita rubescens, Kuehneromyces
+      expect(a.showToxicWarning, isFalse);
+      expect(a.cautions.map((c) => c.genus), contains('Amanita'));
+      expect(
+        [for (final c in a.cautions.where((c) => c.lookalike != null)) c.lookalike],
+        ['Amanita pantherina', 'Galerina marginata'],
+      );
+
+      // Galerina itself in the set: red warning; its lookalike caution and its own genus
+      // caution would only repeat it.
+      final b = await run([0.02, 0.55, 0.4, 0.03]);
+      expect(b.showToxicWarning, isTrue);
+      expect(b.cautions, isEmpty);
+
+      expect((await run([0.01, 0.01, 0.01, 0.97])).showCaution, isFalse);
+    });
+
     test('single confident species', () async {
       final a = await assess(
         Float32List.fromList([0.01, 0.97, 0.01, 0.01]),
@@ -135,6 +185,40 @@ void main() {
       expect(r.probs[0], closeTo(e / (e + 2), 1e-6));
       expect(r.probs.reduce((a, b) => a + b), closeTo(1, 1e-6));
       expect(r.gate, closeTo(2, 1e-9));
+    });
+
+    test('several photos: mean logits / temperature + month prior, gate untouched', () {
+      final r = combineViews(
+        [
+          Float32List.fromList([2, 0, 0, 1]),
+          Float32List.fromList([0, 0, 0, 3]),
+        ],
+        meta,
+        temperature: 0.5,
+        prior: Float32List.fromList([0, 1, 0]),
+      );
+      // mean [1, 0, 0] / 0.5 + [0, 1, 0] = [2, 1, 0]
+      final e = math.e;
+      final z = e * e + e + 1;
+      expect(r.probs[0], closeTo(e * e / z, 1e-6));
+      expect(r.probs[1], closeTo(e / z, 1e-6));
+      expect(r.gate, closeTo(2, 1e-9));
+    });
+
+    test('model meta reads the month prior and the multi-photo temperatures', () {
+      final m = ModelMeta.fromJson({
+        'input_size': 256,
+        'num_classes': 3,
+        'qhat': 0.9,
+        'raps_lambda': 0.01,
+        'k_reg': 5,
+        'alpha': 0.1,
+        'month_prior': {'file': 'month_prior.bin', 'weight': 0.75},
+        'multi_photo_temperature': {'2': 0.77, '3': 0.7},
+      });
+      expect(m.monthPriorFile, 'month_prior.bin');
+      expect(m.multiPhotoTemperature, {2: 0.77, 3: 0.7});
+      expect(m.multiPhotoTemperature[1], isNull); // one photo: no extra temperature
     });
 
     test('trait logits after the gate are averaged, then squashed', () {

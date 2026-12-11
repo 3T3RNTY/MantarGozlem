@@ -7,7 +7,9 @@ Writes knowledge_base/common_names_tr_machine.csv (tracked in git), which build_
 Only the first (main) English name of each species is translated. Existing rows are kept, so
 hand corrections survive re-runs: fix `name_tr` and set `reviewed` to "yes" (the app then shows
 it as a normal Turkish name instead of marking it as machine-translated). Literal translations
-of mushroom names can be misleading, which is why unreviewed ones are labelled in the app.
+of mushroom names can be misleading, which is why unreviewed ones are labelled in the app. An
+empty `name_tr` rejects a translation: the app shows the English name (done for garbled names of
+poisonous species, e.g. "Kokulu" = fragrant for "Stinking Dapperling").
 
 Model: Helsinki-NLP/opus-mt-tc-big-en-tr (MarianMT, CC BY 4.0), run locally on the GPU.
 

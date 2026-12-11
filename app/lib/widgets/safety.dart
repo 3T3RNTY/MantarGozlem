@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app/locale.dart';
 import '../app/theme.dart';
 import '../data/species.dart';
+import '../ml/assessment.dart';
 
 class EdibilityBadge extends StatelessWidget {
   const EdibilityBadge(this.edibility, {super.key});
@@ -20,7 +21,10 @@ class EdibilityBadge extends StatelessWidget {
           Icon(style.icon, size: 14, color: style.foreground),
           const SizedBox(width: 4),
           Text(
-            edibilityLabel(context.l10n, edibility),
+            // Unknown is not "probably fine": say so on the badge itself.
+            edibility == Edibility.unknown
+                ? context.l10n.edibilityUnknownBadge
+                : edibilityLabel(context.l10n, edibility),
             style: TextStyle(color: style.foreground, fontSize: 12, fontWeight: FontWeight.w600),
           ),
         ],
@@ -68,6 +72,55 @@ class ToxicWarning extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Orange banner after the red one: a possible species is in a genus with deadly species, or is
+/// easily confused with a toxic species (Assessment.cautions).
+class CautionWarning extends StatelessWidget {
+  const CautionWarning({super.key, required this.cautions});
+  final List<Caution> cautions;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return Card(
+      color: const Color(0xFFEF6C00),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(Icons.report_problem, color: Colors.white, size: 32),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l.cautionTitle,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  for (final c in cautions) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      c.genus != null
+                          ? l.cautionGenus(c.genus!)
+                          : l.cautionLookalike(c.species!, c.lookalike!),
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// A caution note from the knowledge base (manual review), shown with a warning icon.

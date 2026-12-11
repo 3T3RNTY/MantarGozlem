@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../app/locale.dart';
 import '../../app/theme.dart';
@@ -357,8 +358,14 @@ class _Pipeline extends StatelessWidget {
         ImageQuality.minSharpness.round(),
         q.brightness.round(),
       ),
+      if (result.photos.length > 1) l.pipelinePhotos(result.photos.length),
       l.pipelineViews(meta.views.length, meta.inputSize, meta.featureSize),
       l.pipelineHead(meta.numClasses),
+      if (result.month != null && meta.monthPriorFile != null)
+        l.pipelineMonth(
+          DateFormat.MMMM(Localizations.localeOf(context).toString())
+              .format(DateTime(2000, result.month!)),
+        ),
       if (gate != null && threshold != null)
         gate >= threshold
             ? l.pipelineGatePass(gate.toStringAsFixed(2), threshold.toStringAsFixed(2))

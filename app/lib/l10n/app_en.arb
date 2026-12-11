@@ -85,11 +85,32 @@
   "edibilityEdibleCooked": "Edible only when cooked",
   "edibilityEdible": "Reported edible",
   "edibilityUnknown": "Edibility unknown",
+  "edibilityUnknownBadge": "Edibility unknown – don't eat",
   "toxicTitle": "Possibly poisonous",
   "toxicBody": "This mushroom may be one of: {names}. Do not eat it.",
   "@toxicBody": {
     "placeholders": {
       "names": {
+        "type": "String"
+      }
+    }
+  },
+  "cautionTitle": "Take extra care",
+  "cautionGenus": "{genus}: this genus includes deadly species, and its species are hard to tell apart from photos.",
+  "@cautionGenus": {
+    "placeholders": {
+      "genus": {
+        "type": "String"
+      }
+    }
+  },
+  "cautionLookalike": "{species} is easily confused with the toxic {lookalike}.",
+  "@cautionLookalike": {
+    "placeholders": {
+      "species": {
+        "type": "String"
+      },
+      "lookalike": {
         "type": "String"
       }
     }
@@ -279,5 +300,42 @@
       }
     }
   },
-  "pipelineSafety": "If any species in the list is poisonous, the red warning comes first."
+  "pipelineSafety": "If any species in the list is poisonous, the red warning comes first. An orange caution follows for genera with deadly species and for known dangerous lookalikes.",
+  "pipelinePhotos": "{count} photos of this mushroom are combined; their views are averaged.",
+  "@pipelinePhotos": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "pipelineMonth": "Season: species that are often found in {month} get a small boost (learned from the dates of the training photos).",
+  "@pipelineMonth": {
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "addPhotoTitle": "Add photo {next} of {max}",
+  "@addPhotoTitle": {
+    "placeholders": {
+      "next": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "addPhotoHint": "The underside (gills or pores) or the stem of the same mushroom makes the answer much more reliable.",
+  "addPhotoFailed": "The added photo could not be read; the result is unchanged.",
+  "photosCombined": "{count} photos combined",
+  "@photosCombined": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

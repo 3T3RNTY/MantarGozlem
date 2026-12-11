@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../app/locale.dart';
 import '../../app/theme.dart';
@@ -13,12 +16,16 @@ import '../../widgets/safety.dart';
 import '../../widgets/species_photo.dart';
 import 'identify_controller.dart';
 
-/// Result screen. Order matters: toxic warning first, then quality issues, the verdict, the top
+/// Result screen. Order matters: toxic warning first (red, then the orange caution), then
+/// quality issues, the verdict, the top
 /// match with the way to its explanation, the other possible species, and the disclaimer last.
 /// There is never a "safe to eat" state.
 class ResultView extends ConsumerWidget {
-  const ResultView({super.key, required this.result});
+  const ResultView({super.key, required this.result, required this.onAddPhoto});
   final IdentifyDone result;
+
+  /// Picks another photo of the same mushroom (IdentifyController.addPhoto).
+  final void Function(ImageSource source) onAddPhoto;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -34,10 +41,18 @@ class ResultView extends ConsumerWidget {
       children: [
         if (a != null && a.showToxicWarning && a.verdict != Verdict.notMushroom)
           ToxicWarning(names: toxicNames),
+        if (a != null && a.showCaution && a.verdict != Verdict.notMushroom)
+          CautionWarning(cautions: a.cautions),
         ClipRRect(
           borderRadius: BorderRadius.circular(12),
           child: Image.memory(result.photo, height: 240, fit: BoxFit.cover, cacheWidth: 800),
         ),
+        if (result.photos.length > 1) _PhotoStrip(result.photos),
+        if (result.addFailed) ...[
+          const SizedBox(height: 8),
+          Text(l.addPhotoFailed, style: Theme.of(context).textTheme.bodySmall),
+        ],
+        if (result.canAddPhoto) _AddPhotoCard(count: result.photos.length, onAdd: onAddPhoto),
         if (!q.isOk) ...[
           const SizedBox(height: 8),
           Card(
@@ -65,6 +80,7 @@ class ResultView extends ConsumerWidget {
             title: Text(l.showClosestAnyway),
             children: [
               if (a.showToxicWarning) ToxicWarning(names: toxicNames),
+              if (a.showCaution) CautionWarning(cautions: a.cautions),
               for (final c in a.candidates) _CandidateTile(c, meta: meta, photoTraits: a.traits),
               const _WhyButton(),
             ],
@@ -94,6 +110,78 @@ class ResultView extends ConsumerWidget {
         ],
         const Disclaimer(),
       ],
+    );
+  }
+}
+
+/// Thumbnails of all photos combined in this answer.
+class _PhotoStrip extends StatelessWidget {
+  const _PhotoStrip(this.photos);
+  final List<Uint8List> photos;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: Row(
+      children: [
+        for (final p in photos) ...[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: Image.memory(p, width: 56, height: 56, fit: BoxFit.cover, cacheWidth: 160),
+          ),
+          const SizedBox(width: 8),
+        ],
+        Expanded(
+          child: Text(
+            context.l10n.photosCombined(photos.length),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Asks for another angle of the same mushroom: the underside and the stem tell many
+/// look-alikes apart, and 2 photos are right far more often than 1.
+class _AddPhotoCard extends StatelessWidget {
+  const _AddPhotoCard({required this.count, required this.onAdd});
+  final int count;
+  final void Function(ImageSource source) onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return Card(
+      margin: const EdgeInsets.only(top: 8),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+        child: Row(
+          children: [
+            const Icon(Icons.add_a_photo_outlined),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(l.addPhotoTitle(count + 1, maxPhotos)),
+                  Text(l.addPhotoHint, style: Theme.of(context).textTheme.bodySmall),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: l.takePhoto,
+              icon: const Icon(Icons.photo_camera),
+              onPressed: () => onAdd(ImageSource.camera),
+            ),
+            IconButton(
+              tooltip: l.chooseFromGallery,
+              icon: const Icon(Icons.photo_library_outlined),
+              onPressed: () => onAdd(ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -5,13 +5,18 @@ One row per classifier class (taxonomy.parquet), keyed by class_idx and GBIF key
     translation (translate_names.py), then to English),
     taxonomy, edibility (most severe value over all sources, then manual review),
     caution notes, commonness (GBIF occurrence counts, global + per continent),
-    Wikipedia summaries (en/tr), lookalikes (Wikidata "different from"), links, sources,
-    typical visual traits (train_traits.py) and reference photo credits (build_photos.py).
+    Wikipedia summaries (en/tr), lookalikes (Wikidata "different from" + a manual list),
+    links, sources, typical visual traits (train_traits.py) and reference photo credits
+    (build_photos.py). Two columns drive the app's orange caution (app/lib/ml/assessment.dart):
+    genus_risk ("deadly" for every species of a genus with a deadly species) and
+    toxic_lookalikes (lookalikes that are deadly or poisonous).
 
 Manual review lives in knowledge_base/edibility_overrides.csv (tracked in git):
     a species row with `edibility` set replaces the automatic value; a `note` (and its Turkish
     `note_tr`) is shown as a caution. A one-word name (a genus) attaches its note to every
-    species of that genus.
+    species of that genus, and `genus_risk` = deadly marks a genus with deadly species that the
+    edibility data doesn't show (genera with a species rated deadly are marked automatically).
+knowledge_base/lookalikes.csv (tracked) adds well-known dangerous confusions; pairs are symmetric.
 
 All API responses are cached (see mantar.http), so re-runs are offline and fast.
 
@@ -38,6 +43,7 @@ TRAIT_PROFILES = CHECKPOINTS / "trait_profiles.parquet"  # from train_traits.py
 PHOTOS = PROCESSED / "photos.parquet"  # from build_photos.py
 OVERRIDES = KNOWLEDGE_BASE / "edibility_overrides.csv"
 MACHINE_NAMES = KNOWLEDGE_BASE / "common_names_tr_machine.csv"  # from translate_names.py
+LOOKALIKES = KNOWLEDGE_BASE / "lookalikes.csv"
 
 # Most severe first. A species gets the most severe edibility any source reports.
 EDIBILITY_ORDER = [
@@ -188,17 +194,25 @@ def photo_credits() -> pd.Series:
     )
 
 
-def load_overrides() -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
-    """({species: edibility}, {species or genus: note}, {same: Turkish note}) from the manual
-    review file."""
+def load_overrides() -> tuple[dict[str, str], dict[str, str], dict[str, str], set[str]]:
+    """({species: edibility}, {species or genus: note}, {same: Turkish note}, {risky genus})
+    from the manual review file."""
     df = pd.read_csv(OVERRIDES, dtype=str).fillna("")
     bad = set(df["edibility"]) - set(EDIBILITY_ORDER) - {""}
     assert not bad, f"unknown edibility values in {OVERRIDES.name}: {bad}"
+    assert set(df["genus_risk"]) <= {"", "deadly"}, f"{OVERRIDES.name}: genus_risk is deadly/empty"
     edibility = {r.name: r.edibility for r in df.itertuples() if r.edibility}
     notes = {r.name: r.note for r in df.itertuples() if r.note}
     notes_tr = {r.name: r.note_tr for r in df.itertuples() if r.note_tr}
     assert notes_tr.keys() == notes.keys(), f"{OVERRIDES.name}: every note needs a note_tr"
-    return edibility, notes, notes_tr
+    risky = {r.name for r in df.itertuples() if r.genus_risk}
+    return edibility, notes, notes_tr, risky
+
+
+def load_lookalikes() -> list[tuple[str, str]]:
+    """Manual (species, lookalike) pairs; build_kb adds both directions."""
+    df = pd.read_csv(LOOKALIKES, dtype=str)
+    return list(zip(df["species"], df["lookalike"], strict=True))
 
 
 def load_machine_names() -> dict[str, tuple[str, bool]]:
@@ -240,10 +254,19 @@ def main() -> None:
     OUT.parent.mkdir(parents=True, exist_ok=True)
     tax = load_taxonomy()
     known = set(tax["species"])
-    override_edibility, notes, notes_tr = load_overrides()
+    override_edibility, notes, notes_tr, risky_genera = load_overrides()
     machine_names = load_machine_names()
+    manual_pairs = load_lookalikes()
+    missing = {n for pair in manual_pairs for n in pair} - known
+    assert not missing, f"{LOOKALIKES.name}: not in the taxonomy: {sorted(missing)}"
 
     wd = wikidata(tax)
+    lookalikes = {name: d.get("diff", set()) & known for name, d in wd.items()}
+    for a, b in manual_pairs + [(b, a) for a, b in manual_pairs]:
+        lookalikes.setdefault(a, set()).add(b)
+    for a, others in list(lookalikes.items()):  # Wikidata isn't always symmetric
+        for b in others:
+            lookalikes.setdefault(b, set()).add(a)
     keys = [int(k) for k in tax["gbif_key"].dropna().unique()]
     counts = occurrence_counts(keys)
     vernacular = vernacular_names(keys)
@@ -298,7 +321,7 @@ def main() -> None:
                 "edibility_note_tr": note_tr,
                 "gbif_occurrences": c.get("total"),
                 "continent_occurrences": json.dumps(c.get("continents", {})),
-                "lookalikes": "; ".join(sorted(d.get("diff", set()) & known)) or None,
+                "lookalikes": "; ".join(sorted(lookalikes.get(t.species, ()))) or None,
                 "summary_en": en and en["extract"],
                 "summary_tr": tr and tr["extract"],
                 "wikipedia_en": en and en["url"],
@@ -315,7 +338,15 @@ def main() -> None:
     kb[["gbif_key", "gbif_occurrences"]] = kb[["gbif_key", "gbif_occurrences"]].astype("Int64")
     kb = kb.join(trait_profiles(), on="class_idx").join(photo_credits(), on="class_idx")
 
+    deadly_genera = set(kb.loc[kb["edibility"] == "deadly", "genus"]) | risky_genera
+    kb["genus_risk"] = kb["genus"].map(lambda g: "deadly" if g in deadly_genera else None)
+    toxic = set(kb.loc[kb["edibility"].isin(["deadly", "poisonous"]), "scientific_name"])
+    kb["toxic_lookalikes"] = kb["scientific_name"].map(
+        lambda n: "; ".join(sorted(lookalikes.get(n, set()) & toxic)) or None
+    )
+
     unmatched = set(override_edibility) | {n for n in notes if " " in n}
+    unmatched |= {g for g in risky_genera if g not in set(tax["genus"])}
     if unmatched - known:
         print("override names not in taxonomy:", ", ".join(sorted(unmatched - known)))
 
@@ -339,7 +370,15 @@ def main() -> None:
                 ),
                 ("commonness", "GBIF occurrence counts (GBIF.org)"),
                 ("summary_en/tr", "Wikipedia page summaries (CC BY-SA 4.0)"),
-                ("lookalikes", "Wikidata P1889 (CC0)"),
+                (
+                    "lookalikes",
+                    "Wikidata P1889 (CC0); manual list (knowledge_base/lookalikes.csv)",
+                ),
+                (
+                    "genus_risk, toxic_lookalikes",
+                    "derived from edibility and lookalikes; manual genus_risk "
+                    "(knowledge_base/edibility_overrides.csv)",
+                ),
                 (
                     "traits",
                     "probes on BioCLIP 2 embeddings trained on FungiTastic captions "
@@ -362,6 +401,9 @@ def main() -> None:
         f"tr names {tr.get('native', 0)} native, {tr.get('reviewed', 0)} reviewed, "
         f"{tr.get('machine', 0)} machine-translated, {tr.get('english', 0)} English fallback | "
         f"notes {kb['edibility_note'].notna().sum()} | "
+        f"lookalikes {kb['lookalikes'].notna().sum()} "
+        f"(toxic {kb['toxic_lookalikes'].notna().sum()}) | "
+        f"risky genera {len(deadly_genera)} ({kb['genus_risk'].notna().sum()} species) | "
         f"en summary {kb['summary_en'].notna().sum()} | tr summary {kb['summary_tr'].notna().sum()}"
     )
 

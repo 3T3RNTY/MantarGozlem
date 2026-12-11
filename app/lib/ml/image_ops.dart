@@ -25,6 +25,19 @@ img.Image? decodePhoto(Uint8List bytes) {
   return decoded == null ? null : img.bakeOrientation(decoded);
 }
 
+/// Month (1-12) the photo was taken, from its EXIF date ("YYYY:MM:DD HH:MM:SS"), or null.
+int? photoMonth(img.Image photo) {
+  try {
+    final exif = photo.exif;
+    // DateTimeOriginal, else the file's DateTime.
+    final date = (exif.exifIfd[0x9003] ?? exif.imageIfd[0x0132])?.toString() ?? '';
+    final month = date.length >= 7 ? int.tryParse(date.substring(5, 7)) : null;
+    return month != null && month >= 1 && month <= 12 ? month : null;
+  } catch (_) {
+    return null; // malformed EXIF
+  }
+}
+
 ImageQuality measureQuality(img.Image photo) {
   final small = img.grayscale(img.copyResize(photo, width: 256)); // keeps aspect ratio
   final w = small.width, h = small.height;

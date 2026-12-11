@@ -20,6 +20,8 @@ class Species {
     this.commonness,
     this.gbifOccurrences,
     this.lookalikes = const [],
+    this.toxicLookalikes = const [],
+    this.genusRisk,
     this.summaryEn,
     this.summaryTr,
     this.wikipediaEn,
@@ -50,6 +52,12 @@ class Species {
   final String? commonness;
   final int? gbifOccurrences;
   final List<String> lookalikes;
+
+  /// The lookalikes that are deadly or poisonous (orange caution on the result screen).
+  final List<String> toxicLookalikes;
+
+  /// "deadly" when the genus includes deadly species (build_kb.py), else null.
+  final String? genusRisk;
   final String? summaryEn;
   final String? summaryTr;
   final String? wikipediaEn;
@@ -83,6 +91,8 @@ class Species {
     commonness: r['commonness'] as String?,
     gbifOccurrences: _int(r['gbif_occurrences']),
     lookalikes: _split(r['lookalikes'] as String?),
+    toxicLookalikes: _split(r['toxic_lookalikes'] as String?),
+    genusRisk: r['genus_risk'] as String?,
     summaryEn: r['summary_en'] as String?,
     summaryTr: r['summary_tr'] as String?,
     wikipediaEn: r['wikipedia_en'] as String?,
@@ -102,6 +112,9 @@ class Species {
               SpeciesPhoto.fromJson(p as Map<String, dynamic>),
           ],
   );
+
+  /// Its genus includes deadly species, so a photo can't tell it apart safely.
+  bool get inRiskyGenus => genusRisk == 'deadly';
 
   /// Common names for the UI language (Turkish falls back to English in the database).
   List<String> commonNames({required bool turkish}) =>

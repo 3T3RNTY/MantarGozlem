@@ -81,9 +81,13 @@ def main() -> None:
     p.add_argument("--max-steps", type=int, default=0, help=">0: stop early (benchmark)")
     p.add_argument("--extra", action="store_true", help="add processed/extra_manifest.parquet")
     p.add_argument("--name", default="student_mnv4m")
+    p.add_argument("--vram-fraction", type=float, default=0.9, help="cap on the GPU cache")
     args = p.parse_args()
     torch.manual_seed(0)
     torch.backends.cudnn.benchmark = True
+    # Over the cap the allocator frees its cache and retries. Without it the cache grows at
+    # every evaluation and WDDM silently pages the excess into system RAM (~20x slower).
+    torch.cuda.set_per_process_memory_fraction(args.vram_fraction)
 
     # Teacher: frozen head + cached embeddings (on the GPU, indexed by manifest row).
     head, head_ckpt = load_head(CHECKPOINTS / f"{args.head}.pt")
@@ -128,7 +132,7 @@ def main() -> None:
     )  # fmt: skip
     # Evaluated in the main process: extra worker processes each load the CUDA DLLs, which can
     # exhaust the Windows commit limit at epoch end.
-    val_loader = DataLoader(IndexedDataset(val_df, tf_test), 256, num_workers=0)
+    val_loader = DataLoader(IndexedDataset(val_df, tf_test), args.batch_size, num_workers=0)
 
     opt = torch.optim.AdamW(student.parameters(), lr=args.lr, weight_decay=args.wd)
     steps_per_epoch = len(train_loader)
@@ -204,11 +208,16 @@ def main() -> None:
                 print(f"benchmark: {ips:.0f} img/s -> {minutes:.0f} min/epoch")
                 return
 
+        ips = seen / (time.perf_counter() - t0)  # training only, before evaluation
         save_resume_state(epoch, best)  # before evaluation, so a crash there can't lose the epoch
         res = evaluate(ema.module, head, val_loader, log_prior, tax)
+        torch.cuda.empty_cache()  # drop the evaluation's blocks before training reuses the cache
         res["epoch"] = epoch + 1
         history.append(res)
         print(" | ".join(f"{k} {v:.4f}" for k, v in res.items() if k != "epoch"))
+        gb = torch.cuda.max_memory_reserved() / 2**30
+        print(f"epoch {epoch + 1}: {ips:.0f} img/s, peak GPU {gb:.1f} GB")
+        torch.cuda.reset_peak_memory_stats()
         if res["top1"] > best:
             best = res["top1"]
             torch.save(

@@ -3,14 +3,20 @@ import 'dart:typed_data';
 
 import 'model_meta.dart';
 
-/// Averages the model outputs for several views of one photo (test-time augmentation).
+/// Averages the model outputs for several views of one photo (test-time augmentation), or of
+/// the views of several photos of one mushroom.
 /// Returns calibrated class probabilities, the mean mushroom-gate logit (null if the model
 /// has no gate) and the trait probabilities (empty if the model has no traits). Logits are
-/// averaged before the softmax / sigmoid, as in ml/scripts/export_student.py.
+/// averaged before the softmax / sigmoid, as in ml/scripts/export_student.py; the mean class
+/// logits are then divided by [temperature] (ModelMeta.multiPhotoTemperature for several
+/// photos) and [prior] is added (the month prior, Classifier.monthPrior), as in
+/// ml/scripts/app_rules.py.
 ({Float32List probs, double? gate, List<double> traits}) combineViews(
   List<Float32List> outputs,
-  ModelMeta meta,
-) {
+  ModelMeta meta, {
+  double temperature = 1,
+  Float32List? prior,
+}) {
   final n = meta.numClasses;
   final mean = Float64List(n);
   for (final o in outputs) {
@@ -20,6 +26,9 @@ import 'model_meta.dart';
   }
   if (meta.output == 'probs') {
     return (probs: Float32List.fromList(mean), gate: null, traits: const <double>[]);
+  }
+  for (var i = 0; i < n; i++) {
+    mean[i] = mean[i] / temperature + (prior?[i] ?? 0);
   }
   var max = mean[0];
   for (final v in mean) {

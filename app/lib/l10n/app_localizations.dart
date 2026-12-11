@@ -333,6 +333,12 @@ abstract class AppLocalizations {
   /// **'Edibility unknown'**
   String get edibilityUnknown;
 
+  /// No description provided for @edibilityUnknownBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Edibility unknown – don\'t eat'**
+  String get edibilityUnknownBadge;
+
   /// No description provided for @toxicTitle.
   ///
   /// In en, this message translates to:
@@ -344,6 +350,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This mushroom may be one of: {names}. Do not eat it.'**
   String toxicBody(String names);
+
+  /// No description provided for @cautionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Take extra care'**
+  String get cautionTitle;
+
+  /// No description provided for @cautionGenus.
+  ///
+  /// In en, this message translates to:
+  /// **'{genus}: this genus includes deadly species, and its species are hard to tell apart from photos.'**
+  String cautionGenus(String genus);
+
+  /// No description provided for @cautionLookalike.
+  ///
+  /// In en, this message translates to:
+  /// **'{species} is easily confused with the toxic {lookalike}.'**
+  String cautionLookalike(String species, String lookalike);
 
   /// No description provided for @disclaimer.
   ///
@@ -642,8 +666,44 @@ abstract class AppLocalizations {
   /// No description provided for @pipelineSafety.
   ///
   /// In en, this message translates to:
-  /// **'If any species in the list is poisonous, the red warning comes first.'**
+  /// **'If any species in the list is poisonous, the red warning comes first. An orange caution follows for genera with deadly species and for known dangerous lookalikes.'**
   String get pipelineSafety;
+
+  /// No description provided for @pipelinePhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} photos of this mushroom are combined; their views are averaged.'**
+  String pipelinePhotos(int count);
+
+  /// No description provided for @pipelineMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Season: species that are often found in {month} get a small boost (learned from the dates of the training photos).'**
+  String pipelineMonth(String month);
+
+  /// No description provided for @addPhotoTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add photo {next} of {max}'**
+  String addPhotoTitle(int next, int max);
+
+  /// No description provided for @addPhotoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The underside (gills or pores) or the stem of the same mushroom makes the answer much more reliable.'**
+  String get addPhotoHint;
+
+  /// No description provided for @addPhotoFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The added photo could not be read; the result is unchanged.'**
+  String get addPhotoFailed;
+
+  /// No description provided for @photosCombined.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} photos combined'**
+  String photosCombined(int count);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

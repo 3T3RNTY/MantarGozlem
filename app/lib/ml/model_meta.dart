@@ -21,6 +21,8 @@ class ModelMeta {
     this.minTopProbability = 0.15,
     this.maxSetSize = 12,
     this.minGenusProbability = 0.6,
+    this.monthPriorFile,
+    this.multiPhotoTemperature = const {},
   });
 
   final int inputSize;
@@ -60,6 +62,15 @@ class ModelMeta {
   final int maxSetSize;
   final double minGenusProbability;
 
+  /// Month-of-year prior (ml/scripts/app_rules.py month): an asset next to this file holding
+  /// 12 x numClasses little-endian float32 values, weight already applied. Row m - 1 is added
+  /// to the logits of a photo taken in month m. Null = no prior.
+  final String? monthPriorFile;
+
+  /// Temperature for the averaged logits of several photos of one mushroom, by photo count
+  /// (app_rules.py multiphoto). Averages of different photos are flatter than one photo's.
+  final Map<int, double> multiPhotoTemperature;
+
   factory ModelMeta.fromJson(Map<String, dynamic> j) => ModelMeta(
     inputSize: j['input_size'] as int,
     numClasses: j['num_classes'] as int,
@@ -80,6 +91,11 @@ class ModelMeta {
     minTopProbability: (j['min_top_probability'] as num?)?.toDouble() ?? 0.15,
     maxSetSize: j['max_set_size'] as int? ?? 12,
     minGenusProbability: (j['min_genus_probability'] as num?)?.toDouble() ?? 0.6,
+    monthPriorFile: (j['month_prior'] as Map<String, dynamic>?)?['file'] as String?,
+    multiPhotoTemperature: {
+      for (final e in ((j['multi_photo_temperature'] as Map<String, dynamic>?) ?? {}).entries)
+        int.parse(e.key): (e.value as num).toDouble(),
+    },
   );
 
   static Future<ModelMeta> load(String asset) async =>

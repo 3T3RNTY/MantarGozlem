@@ -146,11 +146,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get edibilityUnknown => 'Edibility unknown';
 
   @override
+  String get edibilityUnknownBadge => 'Edibility unknown – don\'t eat';
+
+  @override
   String get toxicTitle => 'Possibly poisonous';
 
   @override
   String toxicBody(String names) {
     return 'This mushroom may be one of: $names. Do not eat it.';
+  }
+
+  @override
+  String get cautionTitle => 'Take extra care';
+
+  @override
+  String cautionGenus(String genus) {
+    return '$genus: this genus includes deadly species, and its species are hard to tell apart from photos.';
+  }
+
+  @override
+  String cautionLookalike(String species, String lookalike) {
+    return '$species is easily confused with the toxic $lookalike.';
   }
 
   @override
@@ -340,5 +356,32 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pipelineSafety =>
-      'If any species in the list is poisonous, the red warning comes first.';
+      'If any species in the list is poisonous, the red warning comes first. An orange caution follows for genera with deadly species and for known dangerous lookalikes.';
+
+  @override
+  String pipelinePhotos(int count) {
+    return '$count photos of this mushroom are combined; their views are averaged.';
+  }
+
+  @override
+  String pipelineMonth(String month) {
+    return 'Season: species that are often found in $month get a small boost (learned from the dates of the training photos).';
+  }
+
+  @override
+  String addPhotoTitle(int next, int max) {
+    return 'Add photo $next of $max';
+  }
+
+  @override
+  String get addPhotoHint =>
+      'The underside (gills or pores) or the stem of the same mushroom makes the answer much more reliable.';
+
+  @override
+  String get addPhotoFailed => 'The added photo could not be read; the result is unchanged.';
+
+  @override
+  String photosCombined(int count) {
+    return '$count photos combined';
+  }
 }

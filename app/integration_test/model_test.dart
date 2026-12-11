@@ -57,7 +57,11 @@ void main() {
   testWidgets('Classifier (isolate): calibrated probabilities and the heatmap', (tester) async {
     final classifier = await Classifier.load();
     expect(classifier, isNotNull, reason: 'model assets missing');
-    final input = _gray(3 * classifier!.meta.inputSize * classifier.meta.inputSize);
+    if (classifier!.meta.monthPriorFile != null) {
+      expect(classifier.monthPrior(10)?.length, classifier.meta.numClasses);
+      expect(classifier.monthPrior(null), isNull);
+    }
+    final input = _gray(3 * classifier.meta.inputSize * classifier.meta.inputSize);
     await classifier.predict(input); // warm-up
     final sw = Stopwatch()..start();
     const runs = 10;

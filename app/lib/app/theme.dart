@@ -50,7 +50,13 @@ ThemeData buildTheme(Brightness brightness) => ThemeData(
     foreground: scheme.onSecondaryContainer,
     icon: Icons.restaurant_outlined,
   ),
-  Edibility.inedible || Edibility.unknown => (
+  // Light orange: not a known danger, but nothing says it's safe either.
+  Edibility.unknown => (
+    background: const Color(0xFFFFE0B2),
+    foreground: const Color(0xFF8A3B00),
+    icon: Icons.help_outline,
+  ),
+  Edibility.inedible => (
     background: scheme.surfaceContainerHighest,
     foreground: scheme.onSurfaceVariant,
     icon: Icons.help_outline,

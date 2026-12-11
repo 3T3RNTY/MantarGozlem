@@ -21,13 +21,31 @@ const metaAsset = 'assets/models/model_meta.json';
 /// Inference runs on a long-lived worker isolate so the UI never blocks. (tflite_flutter's
 /// IsolateInterpreter re-allocates tensors on every call, which made each run ~3x slower.)
 class Classifier {
-  Classifier._(this._interpreters, this._worker, this._requests, this._responses, this.meta);
+  Classifier._(
+    this._interpreters,
+    this._worker,
+    this._requests,
+    this._responses,
+    this.meta,
+    this._monthPrior,
+  );
 
   final List<Interpreter> _interpreters;
   final Isolate _worker;
   final SendPort _requests;
   final StreamIterator<dynamic> _responses;
   final ModelMeta meta;
+  final Float32List? _monthPrior;
+
+  /// Log-prior to add to the logits of a photo taken in [month] (1-12), or null when the month
+  /// is unknown or the model has no month prior (ModelMeta.monthPriorFile).
+  Float32List? monthPrior(int? month) {
+    final table = _monthPrior;
+    if (month == null || table == null) return null;
+    final n = meta.numClasses;
+    return Float32List.sublistView(table, (month - 1) * n, month * n);
+  }
+
   Future<void> _queue = Future.value();
 
   /// Null when no model is bundled yet (the rest of the app still works).
@@ -36,6 +54,16 @@ class Classifier {
     final assets = manifest.listAssets();
     if (![backboneAsset, headAsset, metaAsset].every(assets.contains)) return null;
     final meta = await ModelMeta.load(metaAsset);
+    Float32List? monthPrior;
+    final priorAsset = meta.monthPriorFile == null ? null : 'assets/models/${meta.monthPriorFile}';
+    if (priorAsset != null && assets.contains(priorAsset)) {
+      final data = await rootBundle.load(priorAsset);
+      // Copy: the asset's bytes may not be 4-byte aligned for a direct Float32List view.
+      final table = Uint8List.fromList(
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+      ).buffer.asFloat32List();
+      if (table.length == 12 * meta.numClasses) monthPrior = table;
+    }
     final interpreters = [
       for (final asset in [backboneAsset, headAsset])
         await Interpreter.fromAsset(asset, options: InterpreterOptions()..threads = 4),
@@ -51,7 +79,14 @@ class Classifier {
     ));
     final responses = StreamIterator<dynamic>(fromWorker);
     await responses.moveNext();
-    return Classifier._(interpreters, worker, responses.current as SendPort, responses, meta);
+    return Classifier._(
+      interpreters,
+      worker,
+      responses.current as SendPort,
+      responses,
+      meta,
+      monthPrior,
+    );
   }
 
   /// Feature map for one preprocessed view (see image_ops.toModelInputs), cell-major:

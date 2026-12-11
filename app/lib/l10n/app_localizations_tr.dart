@@ -146,11 +146,27 @@ class AppLocalizationsTr extends AppLocalizations {
   String get edibilityUnknown => 'Yenilebilirliği bilinmiyor';
 
   @override
+  String get edibilityUnknownBadge => 'Yenilebilirliği bilinmiyor – yemeyin';
+
+  @override
   String get toxicTitle => 'Zehirli olabilir';
 
   @override
   String toxicBody(String names) {
     return 'Bu mantar şunlardan biri olabilir: $names. Yemeyin.';
+  }
+
+  @override
+  String get cautionTitle => 'Ekstra dikkat';
+
+  @override
+  String cautionGenus(String genus) {
+    return '$genus: bu cins ölümcül türler içerir ve türleri fotoğraftan ayırt etmek zordur.';
+  }
+
+  @override
+  String cautionLookalike(String species, String lookalike) {
+    return '$species, zehirli $lookalike ile kolayca karıştırılır.';
   }
 
   @override
@@ -339,5 +355,33 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get pipelineSafety => 'Listedeki türlerden biri zehirliyse önce kırmızı uyarı gösterilir.';
+  String get pipelineSafety =>
+      'Listedeki türlerden biri zehirliyse önce kırmızı uyarı gösterilir. Ölümcül türler içeren cinsler ve bilinen tehlikeli benzerler için ardından turuncu bir uyarı gelir.';
+
+  @override
+  String pipelinePhotos(int count) {
+    return 'Bu mantarın $count fotoğrafı birlikte değerlendirilir; görünümlerinin ortalaması alınır.';
+  }
+
+  @override
+  String pipelineMonth(String month) {
+    return 'Mevsim: $month ayında sık görülen türler hafifçe öne çıkarılır (eğitim fotoğraflarının tarihlerinden öğrenildi).';
+  }
+
+  @override
+  String addPhotoTitle(int next, int max) {
+    return 'Fotoğraf ekle ($next/$max)';
+  }
+
+  @override
+  String get addPhotoHint =>
+      'Aynı mantarın alt yüzü (lameller veya gözenekler) ya da sapı, cevabı çok daha güvenilir yapar.';
+
+  @override
+  String get addPhotoFailed => 'Eklenen fotoğraf okunamadı; sonuç değişmedi.';
+
+  @override
+  String photosCombined(int count) {
+    return '$count fotoğraf birlikte değerlendirildi';
+  }
 }

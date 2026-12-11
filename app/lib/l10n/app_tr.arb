@@ -40,8 +40,12 @@
   "edibilityEdibleCooked": "Yalnızca pişince yenir",
   "edibilityEdible": "Yenilebilir olduğu bildirilmiş",
   "edibilityUnknown": "Yenilebilirliği bilinmiyor",
+  "edibilityUnknownBadge": "Yenilebilirliği bilinmiyor – yemeyin",
   "toxicTitle": "Zehirli olabilir",
   "toxicBody": "Bu mantar şunlardan biri olabilir: {names}. Yemeyin.",
+  "cautionTitle": "Ekstra dikkat",
+  "cautionGenus": "{genus}: bu cins ölümcül türler içerir ve türleri fotoğraftan ayırt etmek zordur.",
+  "cautionLookalike": "{species}, zehirli {lookalike} ile kolayca karıştırılır.",
   "disclaimer": "Hiçbir yabani mantarı bu uygulamaya dayanarak yemeyin. Fotoğraftan tanımlama güvenilir değildir ve birçok ölümcül tür yenilebilir türlere benzer. Yerel bir uzmana danışın.",
   "speciesTitle": "Türler",
   "searchHint": "Bilimsel veya yaygın adla ara",
@@ -91,5 +95,11 @@
   "pipelineGatePass": "Mantar kontrolü geçti (puan {score}, gereken {threshold}).",
   "pipelineGateFail": "Mantar kontrolü geçemedi (puan {score}, gereken {threshold}).",
   "pipelineSet": "Liste, doğru türü yaklaşık %{percent} oranında içerecek kadar tür eklenerek oluşur: burada {count}.",
-  "pipelineSafety": "Listedeki türlerden biri zehirliyse önce kırmızı uyarı gösterilir."
+  "pipelineSafety": "Listedeki türlerden biri zehirliyse önce kırmızı uyarı gösterilir. Ölümcül türler içeren cinsler ve bilinen tehlikeli benzerler için ardından turuncu bir uyarı gelir.",
+  "pipelinePhotos": "Bu mantarın {count} fotoğrafı birlikte değerlendirilir; görünümlerinin ortalaması alınır.",
+  "pipelineMonth": "Mevsim: {month} ayında sık görülen türler hafifçe öne çıkarılır (eğitim fotoğraflarının tarihlerinden öğrenildi).",
+  "addPhotoTitle": "Fotoğraf ekle ({next}/{max})",
+  "addPhotoHint": "Aynı mantarın alt yüzü (lameller veya gözenekler) ya da sapı, cevabı çok daha güvenilir yapar.",
+  "addPhotoFailed": "Eklenen fotoğraf okunamadı; sonuç değişmedi.",
+  "photosCombined": "{count} fotoğraf birlikte değerlendirildi"
 }

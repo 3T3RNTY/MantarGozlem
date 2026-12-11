@@ -11,11 +11,15 @@ import 'result_view.dart';
 class IdentifyScreen extends ConsumerWidget {
   const IdentifyScreen({super.key});
 
-  Future<void> _pick(WidgetRef ref, ImageSource source) async {
+  Future<void> _pick(WidgetRef ref, ImageSource source, {bool add = false}) async {
     final file = await ImagePicker().pickImage(source: source, maxWidth: 2048);
     if (file == null) return;
     final bytes = await readAndDiscard(file);
-    await ref.read(identifyProvider.notifier).identify(bytes);
+    final controller = ref.read(identifyProvider.notifier);
+    final fromCamera = source == ImageSource.camera;
+    await (add
+        ? controller.addPhoto(bytes, fromCamera: fromCamera)
+        : controller.identify(bytes, fromCamera: fromCamera));
   }
 
   @override
@@ -54,7 +58,10 @@ class IdentifyScreen extends ConsumerWidget {
             child: Text(error == null ? l.errorUnreadable : l.errorFailed(error)),
           ),
         ),
-        IdentifyDone() => ResultView(result: state),
+        IdentifyDone() => ResultView(
+          result: state,
+          onAddPhoto: (source) => _pick(ref, source, add: true),
+        ),
       },
     );
   }

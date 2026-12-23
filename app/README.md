@@ -1,7 +1,7 @@
 # MantarGozlem app
 
-Flutter app (Android) for offline mushroom identification and a species encyclopedia. The model
-and the species data come from the ML pipeline in `../ml`; see the
+Flutter app (Android; iOS builds for testers) for offline mushroom identification and a species
+encyclopedia. The model and the species data come from the ML pipeline in `../ml`; see the
 [repository README](../README.md) and [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md).
 
 ```powershell
@@ -11,6 +11,21 @@ flutter test                                   # unit tests (prediction sets, sa
 flutter test integration_test -d <device-id>   # bundled models + database on the phone
 flutter build apk --release --split-per-abi    # release APKs per CPU type
 ```
+
+## iOS (for testers)
+
+`ios/` builds only on a Mac with Xcode, and LiteRT needs a real iPhone (it may not run in the
+Simulator). Copy the assets that are not in git (models, photos) into `assets/` first, then:
+
+1. `flutter pub get`, open `ios/Runner.xcworkspace` in Xcode, Runner target → Signing &
+   Capabilities → pick your team (a free Apple ID works; the app then expires after 7 days).
+2. `flutter run --release` with the iPhone connected (enable Developer Mode on the phone).
+
+Already set up: camera and photo permission texts (`Info.plist`), English/Turkish, and
+`STRIP_STYLE = non-global` so release builds keep the LiteRT symbols that Dart looks up.
+tflite_flutter has no Swift Package Manager support, so Flutter falls back to CocoaPods for it
+(`sudo gem install cocoapods` or `brew install cocoapods` if missing). iPhone HEIC photos are
+converted to JPEG by image_picker with the EXIF date kept, so the month prior still works.
 
 ## Assets
 

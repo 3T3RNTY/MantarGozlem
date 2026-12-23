@@ -1,4 +1,4 @@
-"""Draw the Android launcher icon: a mushroom under a magnifying glass on moss green.
+"""Draw the launcher icons: a mushroom under a magnifying glass on moss green.
 
 Writes, under android/app/src/main/res/:
     mipmap-<density>/ic_launcher.png             legacy icon (48 dp, rounded square)
@@ -6,17 +6,23 @@ Writes, under android/app/src/main/res/:
     mipmap-<density>/ic_launcher_monochrome.png  themed-icon shape (Android 13+, alpha only)
     mipmap-anydpi-v26/ic_launcher.xml            adaptive icon = colour background + foreground
     values/ic_launcher_background.xml            the background colour
+and the iOS icons listed in ios/Runner/Assets.xcassets/AppIcon.appiconset/Contents.json
+(opaque squares; iOS rounds the corners itself).
 
 Shapes are drawn on the 108-unit adaptive canvas (everything inside the 66-unit safe circle)
 at 8x size, then downsampled. Needs Pillow (in the ml venv):
     ../ml/.venv/Scripts/python.exe tool/make_launcher_icon.py
 """
 
+import json
 from pathlib import Path
 
 from PIL import Image, ImageDraw
 
 RES = Path(__file__).resolve().parents[1] / "android" / "app" / "src" / "main" / "res"
+IOS_ICONS = (
+    Path(__file__).resolve().parents[1] / "ios" / "Runner" / "Assets.xcassets" / "AppIcon.appiconset"
+)
 DENSITIES = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
 
 MOSS = "#5B6B3A"  # theme seed colour (lib/app/theme.dart)
@@ -59,13 +65,18 @@ def foreground(px: int, mono: bool = False) -> Image.Image:
     return im.resize((px, px), Image.LANCZOS)
 
 
-def legacy(px: int) -> Image.Image:
-    """Pre-Android-8 icon: the central 72 units of the adaptive icon in a rounded square."""
+def square(px: int) -> Image.Image:
+    """The central 72 units of the adaptive icon on the background colour, opaque."""
     big = px * 108 // 72
     full = Image.new("RGBA", (big, big), MOSS)
     full.alpha_composite(foreground(big))
     off = (big - px) // 2
-    icon = full.crop((off, off, off + px, off + px))
+    return full.crop((off, off, off + px, off + px))
+
+
+def legacy(px: int) -> Image.Image:
+    """Pre-Android-8 icon: square() in a rounded square."""
+    icon = square(px)
     mask = Image.new("L", (px * SS, px * SS), 0)
     ImageDraw.Draw(mask).rounded_rectangle([0, 0, px * SS - 1, px * SS - 1], radius=px * SS * 0.22,
                                            fill=255)  # fmt: skip
@@ -98,6 +109,12 @@ def main() -> None:
         newline="\n",
     )
     print(f"wrote launcher icons under {RES}")
+
+    contents = json.loads((IOS_ICONS / "Contents.json").read_text())
+    for entry in contents["images"]:
+        px = round(float(entry["size"].split("x")[0]) * int(entry["scale"].rstrip("x")))
+        square(px).convert("RGB").save(IOS_ICONS / entry["filename"], optimize=True)  # no alpha
+    print(f"wrote iOS icons under {IOS_ICONS}")
 
 
 if __name__ == "__main__":

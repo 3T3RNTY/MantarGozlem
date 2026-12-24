@@ -53,7 +53,7 @@ py -m uv run python scripts/build_kb.py
   `wsl --shutdown`; reboot Windows.
 - **LiteRT export**: keep `jax` at 0.11 with `litert-torch` 0.10 (pinned in
   `setup_export_wsl.sh`). The exported copy uses the tanh GELU (the converter can't lower erf).
-  The app needs LiteRT ≥ 1.4.2 for INT8-weight models.
+  The app needs LiteRT ≥ 1.4.2 for INT8-weight models (flutter_litert 4.x bundles 2.x).
 - **Class indices are fixed**: the head, the database, the photos and the app key on
   `class_idx`. Add training images through `add_extra_data.py`, never by rebuilding the manifest.
 

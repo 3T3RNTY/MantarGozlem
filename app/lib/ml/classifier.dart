@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:tflite_flutter/tflite_flutter.dart';
+import 'package:flutter_litert/flutter_litert.dart';
 
 import 'model_meta.dart';
 
@@ -18,8 +18,8 @@ const metaAsset = 'assets/models/model_meta.json';
 /// Normalisation, the class prior and temperature scaling are inside the models. Keeping the
 /// pooling in Dart lets explain.dart score feature maps with regions left out.
 ///
-/// Inference runs on a long-lived worker isolate so the UI never blocks. (tflite_flutter's
-/// IsolateInterpreter re-allocates tensors on every call, which made each run ~3x slower.)
+/// Inference runs on a long-lived worker isolate so the UI never blocks. (The package's
+/// IsolateInterpreter re-allocated tensors on every call, which made each run ~3x slower.)
 class Classifier {
   Classifier._(
     this._interpreters,

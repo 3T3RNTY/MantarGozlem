@@ -7,7 +7,7 @@ import 'package:mantargozlem/ml/classifier.dart';
 import 'package:mantargozlem/ml/explain.dart';
 import 'package:mantargozlem/ml/model_meta.dart';
 import 'package:mantargozlem/ml/prediction.dart';
-import 'package:tflite_flutter/tflite_flutter.dart';
+import 'package:flutter_litert/flutter_litert.dart';
 
 Float32List _gray(int n) => Float32List(n)..fillRange(0, n, 0.5);
 
